@@ -138,12 +138,15 @@ const Sim = (function () {
     const d = camDir(s);
     s.cx = s.tx + d[0] * s.arm; s.cy = s.ty + d[1] * s.arm; s.cz = s.tz + d[2] * s.arm;
   }
-  // distance from a point to the nearest box surface, 0 when inside
-  function boxDist(w, x, y, z) {
+  // Boxes tagged camwall are cutaways: the camera passes through them and the renderer fades them out.
+  function isCut(b) { return b.tag === 'camwall'; }
+  // distance from a point to the nearest box surface, 0 when inside. skipCut leaves out cutaway boxes (camera checks).
+  function boxDist(w, x, y, z, skipCut) {
     let best = 1e9;
     query(w, x - 1, x + 1, y - 1, y + 1, z - 1, z + 1, _q2);
     for (let i = 0; i < _q2.length; i++) {
-      const b = _q2[i], dx = Math.max(b.x0 - x, 0, x - b.x1), dy = Math.max(b.y0 - y, 0, y - b.y1), dz = Math.max(b.z0 - z, 0, z - b.z1);
+      const b = _q2[i]; if (skipCut && isCut(b)) continue;
+      const dx = Math.max(b.x0 - x, 0, x - b.x1), dy = Math.max(b.y0 - y, 0, y - b.y1), dz = Math.max(b.z0 - z, 0, z - b.z1);
       const d = Math.hypot(dx, dy, dz); if (d < best) best = d;
     }
     return best;
@@ -155,7 +158,7 @@ const Sim = (function () {
       query(w, s.tx - R - 0.1, s.tx + R + 0.1, s.ty - R - 0.1, s.ty + R + 0.1, s.tz - R - 0.1, s.tz + R + 0.1, _q2);
       let moved = false;
       for (let i = 0; i < _q2.length; i++) {
-        const b = _q2[i];
+        const b = _q2[i]; if (isCut(b)) continue;
         const l0 = s.tx - (b.x0 - R), h0 = (b.x1 + R) - s.tx, l1 = s.ty - (b.y0 - R), h1 = (b.y1 + R) - s.ty, l2 = s.tz - (b.z0 - R), h2 = (b.z1 + R) - s.tz;
         if (l0 <= 0 || h0 <= 0 || l1 <= 0 || h1 <= 0 || l2 <= 0 || h2 <= 0) continue;
         const m = Math.min(l0, h0, l1, h1, l2, h2);
@@ -175,7 +178,7 @@ const Sim = (function () {
     let hit = want;
     query(w, Math.min(o[0], ex) - 0.4, Math.max(o[0], ex) + 0.4, Math.min(o[1], ey) - 0.4, Math.max(o[1], ey) + 0.4, Math.min(o[2], ez) - 0.4, Math.max(o[2], ez) + 0.4, _q2);
     for (let i = 0; i < _q2.length; i++) {
-      const b = _q2[i];
+      const b = _q2[i]; if (isCut(b)) continue;
       if (o[0] >= b.x0 && o[0] <= b.x1 && o[1] >= b.y0 && o[1] <= b.y1 && o[2] >= b.z0 && o[2] <= b.z1) continue;
       // A target inside the padded shell but outside the box, with the ray pointing away from the box, does not hit it.
       const nx = o[0] - Math.min(Math.max(o[0], b.x0), b.x1), ny = o[1] - Math.min(Math.max(o[1], b.y0), b.y1), nz = o[2] - Math.min(Math.max(o[2], b.z0), b.z1);
@@ -196,7 +199,7 @@ const Sim = (function () {
   function snapCam(s) {
     s.tx = s.x; s.ty = s.y + 1.2; s.tz = s.z; s.tvx = s.tvy = s.tvz = 0; s.lx = s.lz = 0; s.arm = T.camDist;
     updateCamPos(s);
-    s.ptx = s.tx; s.pty = s.ty; s.ptz = s.tz; s.pcx = s.cx; s.pcy = s.cy; s.pcz = s.cz;
+    s.ptx = s.tx; s.pty = s.ty; s.ptz = s.tz; s.pcx = s.cx; s.pcy = s.cy; s.pcz = s.cz; s.parm = s.arm;
   }
   function reset(s, worldName) {
     if (worldName) s.world = worldName;
@@ -215,7 +218,7 @@ const Sim = (function () {
     s.needles = 0; s.boulders = 0; s.jumps = 0; s.djumps = 0; s.dashes = 0; s.attacks = 0; s.respawns = 0; s.kicks = 0; s.wallRuns = 0;
     s.cp = 0; s.gapDone = s.w.gaps.map(() => 0); s.gapNear = s.w.gaps.map(() => false); s.finishStep = 0;
     s.evJump = -99; s.evDJump = -99; s.evDash = -99; s.evAirDash = -99; s.evLand = -99; s.evKick = -99; s.evWallRun = -99; s.landV = 0;
-    s.nan = false; s.camMin = 1e9; s.camClip = 0; s.maxApex = 0; s.wallRunSteps = 0;
+    s.nan = false; s.camMin = 1e9; s.camClip = 0; s.armMin = 1e9; s.armRate = 0; s.maxApex = 0; s.wallRunSteps = 0;
     s.yawOff = 0; s.pitch = T.camPitchBase; s.idle = 0;
     snapCam(s);
     return s;
@@ -367,8 +370,10 @@ const Sim = (function () {
     pushTarget(s, w);
     camCollide(s, w);
     updateCamPos(s);
-    for (let k = 0; k < 12 && s.arm > 0 && boxDist(w, s.cx, s.cy, s.cz) < 0.2; k++) { s.arm = Math.max(0, s.arm - 0.25); updateCamPos(s); }
-    const cd = boxDist(w, s.cx, s.cy, s.cz);
+    for (let k = 0; k < 12 && s.arm > 0 && boxDist(w, s.cx, s.cy, s.cz, true) < 0.2; k++) { s.arm = Math.max(0, s.arm - 0.25); updateCamPos(s); }
+    if (s.arm < s.armMin) s.armMin = s.arm;
+    const ar = Math.abs(s.arm - s.parm) / STEP; if (ar > s.armRate) s.armRate = ar; s.parm = s.arm;
+    const cd = boxDist(w, s.cx, s.cy, s.cz, true);
     if (cd < s.camMin) s.camMin = cd;
     if (cd < 0.2) s.camClip++;
 
@@ -576,6 +581,6 @@ const Sim = (function () {
     return m;
   }
 
-  return { STEP, T, B, SPAWN, CW, create, reset, step, hash, scripted, runScripted, pilot, drive, runPilot, replayList, measure, getWorld, rebuildWorld, wrapPi, boxDist, snapCam };
+  return { STEP, T, B, SPAWN, CW, create, reset, step, hash, scripted, runScripted, pilot, drive, runPilot, replayList, measure, getWorld, rebuildWorld, wrapPi, boxDist, isCut, snapCam };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Sim;

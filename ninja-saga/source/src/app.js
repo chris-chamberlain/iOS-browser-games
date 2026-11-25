@@ -235,6 +235,13 @@ function toonMaterial(role, steps, rimAmt) {
   m.userData.role = role; return m;
 }
 const matChar = toonMaterial('storm', 3, 0.45), matEnv = toonMaterial('env', 4, 0.08), matEnemy = toonMaterial('enemy', 3, 0.3);
+// Cutaway material for boxes tagged camwall: same toon shading with an alpha uniform, faded when the box sits between the camera and Storm.
+const FRAG_CUT = FRAG_TOON.replace('uniform vec3 uKeyDir', 'uniform float uFade; uniform vec3 uKeyDir').replace('mix(col,uFogCol,f),1.0)', 'mix(col,uFogCol,f),uFade)');
+function cutMaterial() {
+  const m = new THREE.ShaderMaterial({ vertexShader: VERT_TOON, fragmentShader: FRAG_CUT, transparent: true, uniforms: Object.assign({ uSteps: { value: 4 }, uRimAmt: { value: 0.08 }, uFade: { value: 1 } }, U) });
+  m.userData.role = 'env'; return m;
+}
+const CUT_ALPHA = 0.18;
 const matOutline = new THREE.ShaderMaterial({ vertexShader: VERT_OUT, fragmentShader: FRAG_OUT, uniforms: OUT_U, side: THREE.BackSide });
 function colorGeom(geo, hex, role) {
   if (hex.toLowerCase() === PAL.cyan && role !== 'storm' && role !== 'ui') ROLE_FLAGS.push('cyan on ' + role);
@@ -298,7 +305,7 @@ const dummyOut = new THREE.Mesh(dummy.geometry, matOutline); dummyOut.position.c
 // M1 course: boxes and the heightfield come from the Sim world, so what you see is what collides
 const courseGroup = new THREE.Group(); scene.add(courseGroup);
 const courseW = Sim.getWorld('course');
-const courseParts = [];
+const courseParts = [], cutParts = [];
 function paintBox(geo, tag, i) {
   const n = geo.attributes.normal, a = geo.attributes.aCol, top = hexRGB(tag === 'yard' ? PALNOW.ground : PALNOW.platTop), side = hexRGB(tag === 'camwall' || tag === 'wall' ? '#1b1f1c' : PALNOW.platSide);
   const k = 0.92 + (i % 3) * 0.06;
@@ -307,9 +314,30 @@ function paintBox(geo, tag, i) {
 }
 courseW.boxes.forEach((b, i) => {
   const geo = colorGeom(new THREE.BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), '#808080', 'env');
-  const m = new THREE.Mesh(geo, matEnv); m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); courseGroup.add(m);
+  const cut = Sim.isCut(b);
+  const m = new THREE.Mesh(geo, cut ? cutMaterial() : matEnv); m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); courseGroup.add(m);
   courseParts.push({ geo, tag: b.tag, i }); paintBox(geo, b.tag, i);
+  if (cut) cutParts.push({ m, b, fade: 1 });
 });
+// Fades each cutaway box while it blocks the line from the camera to Storm (segment against the box padded by pad).
+function segHitsBox(px, py, pz, qx, qy, qz, b, pad) {
+  let t0 = 0, t1 = 1; const o = [px, py, pz], d = [qx - px, qy - py, qz - pz], lo = [b.x0 - pad, b.y0 - pad, b.z0 - pad], hi = [b.x1 + pad, b.y1 + pad, b.z1 + pad];
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return false; continue; }
+    let a1 = (lo[a] - o[a]) / d[a], a2 = (hi[a] - o[a]) / d[a]; if (a1 > a2) { const x = a1; a1 = a2; a2 = x; }
+    if (a1 > t0) t0 = a1; if (a2 < t1) t1 = a2; if (t0 > t1) return false;
+  }
+  return true;
+}
+function updateCutaways(dt) {
+  if (!cutParts.length) return;
+  const k = Math.min(1, dt / 1000 * 8), cp = camera.position, sp = storm.position;
+  for (const c of cutParts) {
+    const want = segHitsBox(cp.x, cp.y, cp.z, sp.x, sp.y + 1.2, sp.z, c.b, 0.6) ? CUT_ALPHA : 1;
+    c.fade += (want - c.fade) * k;
+    c.m.material.uniforms.uFade.value = c.fade; c.m.material.depthWrite = c.fade > 0.99;
+  }
+}
 let hfGeo = null;
 (function () {
   const hf = courseW.hf; if (!hf) return;
@@ -602,7 +630,7 @@ function finishReplay() {
   rep.play = false; const h = Sim.hash(sim);
   if (rep.kind === 'course') {
     const ok = h === rep.recHash && !sim.nan && sim.respawns === 0 && sim.finishStep > 0 && rep.maxInt <= 50 && sim.camClip === 0;
-    M1.cbot = { pass: ok, same: h === rep.recHash, nan: sim.nan, falls: sim.respawns, finish: sim.finishStep, gaps: sim.gapDone.filter(Boolean).length, gapsAll: sim.gapDone.length, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.data.length, camMin: sim.camMin, camClip: sim.camClip };
+    M1.cbot = { pass: ok, same: h === rep.recHash, nan: sim.nan, falls: sim.respawns, finish: sim.finishStep, gaps: sim.gapDone.filter(Boolean).length, gapsAll: sim.gapDone.length, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.data.length, camMin: sim.camMin, camClip: sim.camClip, armMin: sim.armMin, armRate: sim.armRate };
     rep.status = 'course replay ' + (ok ? 'PASS' : 'FAIL'); finished('Course replay finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
   }
   const ok = h === rep.recHash && !sim.nan && sim.respawns === 0 && rep.maxInt <= 50;
@@ -648,6 +676,7 @@ function renderFrame(alpha, dt) {
   const hs = clamp(1 - storm.position.y * 0.18, 0.35, 1); blob.scale.set(hs, 1, hs);
   camera.position.set(lerp(s.pcx, s.cx, alpha), lerp(s.pcy, s.cy, alpha), lerp(s.pcz, s.cz, alpha));
   camera.lookAt(lerp(s.ptx, s.tx, alpha), lerp(s.pty, s.ty, alpha), lerp(s.ptz, s.tz, alpha));
+  updateCutaways(dt);
   sky.position.copy(camera.position); lavaMesh.position.x = s.x; lavaMesh.position.z = s.z;
   updateEmbers(dt / 1000, s.tx, s.tz);
   OUT_U.uPx.value = TUNE.outlinePx;
@@ -804,7 +833,8 @@ function checkRows() {
   R.push(['play', 'Course play', pl ? (pl.gaps === pl.all ? 'PASS' : 'FAIL') : 'PENDING', pl ? `finished in ${f1(pl.time)} s, falls ${pl.falls}, jumps ${pl.jumps}, gaps cleared ${pl.gaps} of ${pl.all}` : `gaps ${sim.world === 'course' ? sim.gapDone.filter(Boolean).length : 0} of ${sim.gapDone.length}, falls ${sim.respawns}`]);
   const cb = M1.cbot;
   R.push(['cbot', 'Course replay', cb ? (cb.pass ? 'PASS' : 'FAIL') : 'PENDING', cb ? `${cb.steps} steps, same final state ${cb.same}, finish ${cb.finish ? 'yes' : 'no'}, gaps ${cb.gaps} of ${cb.gapsAll}, falls ${cb.falls}, NaN ${cb.nan}, longest frame ${cb.maxInt} ms at frame ${cb.maxAt}, camera clip steps ${cb.camClip}` : '']);
-  R.push(['cam', 'Camera', M1.camMin < 1e8 ? (M1.camClip === 0 ? 'PASS' : 'FAIL') : 'PENDING', M1.camMin < 1e8 ? `closest to any wall ${f1(M1.camMin)} m, steps within 0.2 m of a wall or inside it ${M1.camClip}` : '']);
+  const zoomOk = !cb || (cb.armMin >= 6 && cb.armRate <= 12);
+  R.push(['cam', 'Camera', M1.camMin < 1e8 ? (M1.camClip === 0 && zoomOk ? 'PASS' : 'FAIL') : 'PENDING', M1.camMin < 1e8 ? `closest to any solid wall ${f1(M1.camMin)} m, steps within 0.2 m of a solid wall or inside it ${M1.camClip}` + (cb ? `; replay zoom: shortest camera arm ${f1(cb.armMin)} m, fastest arm change ${f1(cb.armRate)} m/s` : '; replay zoom: run Course replay to fill in') : '']);
   const pf = M1.perf;
   R.push(['perf', 'Course 60 fps', pf ? (pf.done ? (pf.stopped ? 'PENDING' : (pf.pass ? 'PASS' : 'FAIL')) : 'RUNNING') : 'PENDING', pf && pf.done && !pf.stopped ? `average ${f1(pf.fps)} fps, slowest ladder step ${pf.worst + 1}, floor frames ${pf.floorFrames}, ${M.calls} draw calls, ${M.tris} triangles, edge smoothing ${aaOn ? 'on' : 'off'}` : '']);
   const sb = CHK.sandbox;
@@ -865,7 +895,7 @@ function renderOverlay(force) {
 <div class="row wrap"><button data-act="cplay">Restart course</button></div>${detail('play')}</div>
 <div class="step">${badge('cbot')} <b>M1-3 &middot; Course replay</b><p>Tap Run. A recorded run of the whole course plays through the normal input path. It passes when it finishes with no falls and ends in the same state as the headless run.</p>
 <div class="row wrap"><button data-act="creplay">Run replay</button></div>${detail('cbot')}</div>
-<div class="step">${badge('cam')} <b>M1-4 &middot; Camera</b><p>Automatic. It fills in while you play or replay. Walk along the wall behind the platforms after the third checkpoint. It passes while the camera never touches a wall.</p>${detail('cam')}</div>
+<div class="step">${badge('cam')} <b>M1-4 &middot; Camera</b><p>Automatic. It fills in while you play or replay. Walk along the wall behind the platforms after the third checkpoint. It passes while the camera never touches a solid wall. Walls tagged as cutaways fade out when they sit between the camera and Storm, and the camera ignores them. After you run Course replay, the shortest camera arm must be at least 6 m and the fastest arm change at most 12 m/s, so the view never zooms.</p>${detail('cam')}</div>
 <div class="step">${badge('perf')} <b>M1-5 &middot; 60 fps on the course</b><p>Tap Start. The bot runs the course for 60 seconds. It passes at 58 fps or more, never below ladder step 2 and with no 30 fps floor frames.</p>
 <div class="row wrap"><button data-act="cperf">Start 60 s test</button></div>${detail('perf')}</div>
 <div class="step"><b>Carried from M0</b><p>Edge smoothing: switch it below, play a little, then record which looks better. Palette: open the palette tab, or tap PAL at the top during play, and change colors live. Changes are kept on this phone. Tell me if the bottom edge of the screen looks off.</p>
