@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Ninja Saga">
 <meta name="theme-color" content="#0f3d40">
-<title>Ninja Saga M3-01</title>
+<title>Ninja Saga M4-01</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 html,body{position:fixed;top:0;left:0;width:100%;height:var(--vh,100%);margin:0;overflow:hidden;overscroll-behavior:none;background:#0f3d40;color:#fff;font-family:-apple-system,system-ui,sans-serif;touch-action:none}
@@ -100,7 +100,7 @@ html,body{position:fixed;top:0;left:0;width:100%;height:var(--vh,100%);margin:0;
 </div>
 <div id="start" class="full">
   <h1>NINJA SAGA</h1>
-  <p id="subtitle">M3 Plague Rats &amp; Foot-Soldiers</p>
+  <p id="subtitle">M4 &middot; Ruined Temple</p>
   <p id="ver"></p>
   <p>Landscape only.</p>
   <div><button id="playBtn">Play</button><button id="testBtn" class="alt">Run tests</button></div>
@@ -4415,6 +4415,7 @@ const Sim = (function () {
       bubbles: def.bubbles || [],
       zones: def.zones || null,
       spawn: def.spawn || { x: 0, y: 0, z: 0, yaw: Math.PI / 2 },
+      killY: def.killY === undefined ? T.killY : def.killY,
       finishX: def.finishX === undefined ? 1e9 : def.finishX,
       portal: def.portal || null,
       grid: new Map(), stamp: 0
@@ -4778,9 +4779,15 @@ const Sim = (function () {
     }
   }
 
+  function isArenaHere(s, w) {
+    if (!w) return false;
+    if (w.isArena) return true;
+    return !!(w.zones && w.zones[s.zone] && w.zones[s.zone].isArena);
+  }
+
   function camCollide(s, w) {
     const d = camDir(s);
-    const want = T.camDist * (w.isArena || s.inWater ? T.camArenaMul : 1);
+    const want = T.camDist * (isArenaHere(s, w) || s.inWater ? T.camArenaMul : 1);
     const o = [s.tx, s.ty, s.tz], ex = o[0] + d[0] * want, ey = o[1] + d[1] * want, ez = o[2] + d[2] * want;
     let hit = want;
     query(w, Math.min(o[0], ex) - 0.4, Math.max(o[0], ex) + 0.4, Math.min(o[1], ey) - 0.4, Math.max(o[1], ey) + 0.4, Math.min(o[2], ez) - 0.4, Math.max(o[2], ez) + 0.4, _q2);
@@ -4803,7 +4810,7 @@ const Sim = (function () {
 
   /* ---------- state ---------- */
   function snapCam(s) {
-    const mult = (s.w && s.w.isArena) ? T.camArenaMul : 1;
+    const mult = isArenaHere(s, s.w) ? T.camArenaMul : 1;
     s.tx = s.x; s.ty = s.y + 1.2; s.tz = s.z; s.tvx = s.tvy = s.tvz = 0; s.lx = s.lz = 0;
     s.arm = T.camDist * mult;
     updateCamPos(s);
@@ -4814,8 +4821,11 @@ const Sim = (function () {
     if (worldName) s.world = worldName;
     if (!s.world) s.world = 'field';
     s.w = getWorld(s.world);
-    // restore any broken boxes on world reset
-    for (let i = 0; i < s.w.boxes.length; i++) s.w.boxes[i].broken = false;
+    // restore any broken/sealed boxes on world reset
+    for (let i = 0; i < s.w.boxes.length; i++) {
+      const b = s.w.boxes[i];
+      b.broken = b.tag === 'seal'; // arena bridge seals start open until triggered; portal seal handled below
+    }
 
     const sp = s.w.spawn;
     s.step = 0;
@@ -4825,11 +4835,13 @@ const Sim = (function () {
     s.yaw = sp.yaw; s.pyaw = s.yaw;
     s.safeX = sp.x; s.safeY = sp.y; s.safeZ = sp.z;
 
-    // movement
+    // movement & swimming
     s.grounded = true; s.coyote = T.coyote; s.jbuf = 0; s.airJumps = 1; s.holdOK = false;
     s.dash = 0; s.dashUsed = false; s.ddx = 0; s.ddz = 0;
     s.wallRun = 0; s.wallRunUsed = false; s.wnx = 0; s.wnz = 0; s.wcStep = -99; s.wallHit = false; s.lockH = 0;
-    s.inWater = false; s.breath = T.breathMax;
+    s.inWater = false; s.submerged = false; s.waterTop = -999; s.breath = T.breathMax; s.waterLeap = 0;
+    s.lavaDotAcc = 0; s.breathDmgAcc = 0; s.inHazard = false; s.zone = 0;
+    s.bubbleCd = s.w.bubbles.map(() => 0);
 
     // health & combat
     s.hp = T.stormMaxHp; s.maxHp = T.stormMaxHp;
@@ -4842,9 +4854,13 @@ const Sim = (function () {
     s.projs = [];
     s.nextProjId = 1;
 
-    // lock-on
+    // lock-on & portal/boss state
     s.lock = false; s.lockId = 0; s.lockDown = false; s.lockHold = 0; s.lockWasLocked = false; s.lockCycles = 0;
     s.prevBits = 0;
+    s.rivalStarted = false; s.rivalDefeated = false;
+    s.mechStarted = false; s.mechDefeated = false;
+    s.portalOpen = false; s.portalTimer = 0; s.portalCleared = false;
+    s.fallingRocks = []; s.steamActive = false; s.steamTimer = 0; s.coreBeam = null;
 
     // entities & events
     s.entities = makeEntities(s.w.entities);
@@ -4857,7 +4873,7 @@ const Sim = (function () {
     s.gapDone = s.w.gaps.map(() => 0); s.gapNear = s.w.gaps.map(() => false); s.finishStep = 0;
     s.evJump = -99; s.evDJump = -99; s.evDash = -99; s.evAirDash = -99; s.evLand = -99;
     s.evKick = -99; s.evWallRun = -99; s.evCastNeedle = -99; s.evCastBoulder = -99;
-    s.evHitLight = -99; s.evHitHeavy = -99; s.landV = 0;
+    s.evHitLight = -99; s.evHitHeavy = -99; s.evSwimStroke = -99; s.landV = 0;
     s.nan = false; s.camMin = 1e9; s.camClip = 0; s.armMin = 1e9; s.armRate = 0; s.maxApex = 0; s.wallRunSteps = 0;
     s.yawOff = 0; s.pitch = T.camPitchBase; s.idle = 0;
     s.shakeAmp = 0; s.shakeT = 0; s.shakeX = 0; s.shakeY = 0;
@@ -4870,15 +4886,19 @@ const Sim = (function () {
   function respawn(s) {
     const w = s.w, c = s.cp > 0 ? w.cps[s.cp - 1] : w.spawn;
     s.x = c.x; s.y = c.y; s.z = c.z; s.px = s.x; s.py = s.y; s.pz = s.z;
+    s.safeX = c.x; s.safeY = c.y; s.safeZ = c.z;
     s.vx = s.vy = s.vz = 0; s.grounded = true; s.dash = 0; s.wallRun = 0; s.wallRunUsed = false;
     s.airJumps = 1; s.dashUsed = false; s.coyote = T.coyote; s.jbuf = 0; s.lockH = 0;
     s.atk = 0; s.atkKind = null; s.atkFrame = 0; s.atkBuf = 0; s.hitstop = 0; s.stun = 0; s.invuln = 0;
     s.needleCast = 0; s.boulderCharging = false; s.boulderCharge = 0; s.boulderQueued = false; s.boulderPos = null;
-    s.projs.length = 0; s.lock = false; s.lockId = 0;
-    s.hp = s.maxHp; s.breath = T.breathMax; s.inWater = false;
+    s.projs.length = 0; s.fallingRocks.length = 0; s.steamActive = false; s.coreBeam = null;
+    s.lock = false; s.lockId = 0;
+    s.hp = s.maxHp; s.breath = T.breathMax; s.inWater = false; s.submerged = false; s.waterLeap = 0;
+    s.lavaDotAcc = 0; s.breathDmgAcc = 0;
+    for (let i = 0; i < s.bubbleCd.length; i++) s.bubbleCd[i] = 0;
     s.yaw = s.pyaw = c.yaw === undefined ? Math.PI / 2 : c.yaw;
     s.gapNear = w.gaps.map(() => false);
-    // Defeated regular enemies STAY defeated! Living regular enemies return to guard spots so they don't spawn-camp.
+    // Defeated regular enemies STAY defeated! Living regular enemies return to guard spots.
     for (let i = 0; i < s.entities.length; i++) {
       const e = s.entities[i];
       if (!e.alive) continue;
@@ -5375,7 +5395,7 @@ const Sim = (function () {
       }
 
       // Dash (can cancel recovery or neutral; aims at locked target if no stick)
-      if ((pressed & B.DSH) && s.dash === 0 && (s.grounded || !s.dashUsed) && !s.boulderCharging) {
+      if ((pressed & B.DSH) && !s.inWater && s.dash === 0 && (s.grounded || !s.dashUsed) && !s.boulderCharging) {
         s.dash = T.dashSteps; s.dashUsed = !s.grounded; s.dashes++; s.wallRun = 0;
         s.atkKind = null; s.atk = 0; s.atkFrame = 0;
         const tgt = getEntity(s, s.lockId);
@@ -5397,7 +5417,7 @@ const Sim = (function () {
       }
 
       // Melee attack start & combo chain
-      if (s.atkBuf > 0 && !s.boulderCharging && s.wallRun === 0) {
+      if (s.atkBuf > 0 && !s.inWater && !s.boulderCharging && s.wallRun === 0) {
         if (!s.atkKind) {
           if (s.dash > 0) { startAttack(s, 'dash_strike', ix, iz, mag); s.dash = 0; }
           else if (!s.grounded) startAttack(s, 'air_strike', ix, iz, mag);
@@ -5411,8 +5431,8 @@ const Sim = (function () {
       }
       if (s.atkBuf > 0) s.atkBuf--;
 
-      // Jump with buffer and coyote time
-      if (s.jbuf > 0 && !s.boulderCharging) {
+      // Jump with buffer and coyote time (handled by swim block while inWater)
+      if (s.jbuf > 0 && !s.inWater && !s.boulderCharging) {
         if (s.wallRun > 0) {
           s.vx = s.wnx * T.kickOut + s.wtx * 3; s.vz = s.wnz * T.kickOut + s.wtz * 3; s.vy = T.kickUp;
           s.wallRun = 0; s.wallRunUsed = true; s.lockH = T.kickLock; s.jbuf = 0; s.kicks++; s.evKick = s.step; s.holdOK = false;
@@ -5472,49 +5492,74 @@ const Sim = (function () {
         }
       }
 
-      // Horizontal velocity
-      if (s.stun > 0) {
-        s.stun--;
-        s.vx *= Math.max(0, 1 - 6 * STEP); s.vz *= Math.max(0, 1 - 6 * STEP);
-      } else if (s.dash > 0) {
-        s.vx = s.ddx * T.dashSpeed; s.vz = s.ddz * T.dashSpeed; s.dash--;
-        if (s.dash === 0) { s.vx = s.ddx * T.runSpeed; s.vz = s.ddz * T.runSpeed; }
-      } else if (s.wallRun > 0) {
-        s.vx = s.wtx * T.wallSpeed - s.wnx * T.wallStick; s.vz = s.wtz * T.wallSpeed - s.wnz * T.wallStick;
-        s.yaw = Math.atan2(s.wtx, s.wtz); s.wallRun--; s.wallRunSteps++;
-        if (s.wallRun === 0) s.wallRunUsed = true;
-      } else if (s.boulderCharging) {
-        s.vx *= 0.7; s.vz *= 0.7;
-        const tgt = getEntity(s, s.lockId);
-        if (tgt && tgt.alive) s.yaw = Math.atan2(tgt.x - s.x, tgt.z - s.z);
-        else if (mag > 0.1) s.yaw = Math.atan2(ix, iz);
-      } else if (atkLocksHoriz) {
-        s.vx = atkStepVx; s.vz = atkStepVz;
-      } else if (s.lockH > 0) {
-        s.lockH--;
-      } else {
-        const a = (s.grounded ? T.accelG : T.accelA) * STEP;
-        const tx = mx * mag / ml * T.runSpeed, tz = mz * mag / ml * T.runSpeed;
-        const ex = tx - s.vx, ez = tz - s.vz, el = Math.hypot(ex, ez);
-        if (el <= a) { s.vx = tx; s.vz = tz; } else { s.vx += ex / el * a; s.vz += ez / el * a; }
-        const lt = getEntity(s, s.lockId);
-        if (lt && lt.alive) {
-          const wantYaw = Math.atan2(lt.x - s.x, lt.z - s.z);
-          s.yaw = wrapPi(s.yaw + wrapPi(wantYaw - s.yaw) * Math.min(1, 18 * STEP));
-        } else if (mag > 0.1) {
-          s.yaw = wrapPi(s.yaw + wrapPi(Math.atan2(mx, mz) - s.yaw) * Math.min(1, 15 * STEP));
-        }
-      }
-
-      // Vertical velocity (Verlet)
+      // Velocity (swim path-plane mode when inWater, normal platforming otherwise)
       let dy;
-      if (s.wallRun > 0) { s.vy = -T.wallSink; dy = s.vy * STEP; }
-      else if (s.dash > 0 && !s.grounded) { s.vy = 0; dy = 0; }
-      else if (!s.grounded) {
-        let g = T.gravity; if (s.holdOK && (bits & B.JMP) && s.vy > 0) g *= T.holdMul;
-        const vy0 = s.vy; s.vy -= g * STEP; if (s.vy < -T.terminal) s.vy = -T.terminal;
-        dy = vy0 * STEP - 0.5 * g * STEP * STEP;
-      } else dy = s.vy * STEP;
+      if (s.inWater) {
+        s.grounded = false; s.wallRun = 0; s.dash = 0; s.airJumps = 1; s.dashUsed = false;
+        const swSpd = T.swimSpeed;
+        const targetVx = clamp(snap.sx || 0, -1, 1) * swSpd;
+        const targetVy = clamp(snap.sy || 0, -1, 1) * swSpd;
+        s.vx += (targetVx - s.vx) * Math.min(1, 10 * STEP);
+        s.vy += (targetVy - s.vy) * Math.min(1, 10 * STEP);
+        s.vz += (-s.z * 1.5 - s.vz) * Math.min(1, 4 * STEP);
+        if (s.jbuf > 0) {
+          s.jbuf = 0;
+          if (s.y + 1.15 >= s.waterTop) {
+            // Leap out of water surface onto nearby ledge
+            s.vy = 11.2; s.vx = clamp(snap.sx || 0, -1, 1) * 5.2;
+            s.inWater = false; s.submerged = false; s.waterLeap = 20; s.evJump = s.step; s.jumps++;
+          } else {
+            s.vy = Math.max(s.vy, 5.2); s.evSwimStroke = s.step;
+          }
+        }
+        if (Math.abs(s.vx) > 0.25) s.yaw = wrapPi(s.yaw + wrapPi(Math.atan2(s.vx, 0) - s.yaw) * Math.min(1, 10 * STEP));
+        dy = s.vy * STEP;
+        // Clamp softly at water surface unless leaping out
+        if (s.inWater && s.y + dy + 1.05 > s.waterTop && s.vy > 0) { dy = Math.max(0, s.waterTop - 1.05 - s.y); s.vy = 0; }
+      } else {
+        // Horizontal velocity
+        if (s.stun > 0) {
+          s.stun--;
+          s.vx *= Math.max(0, 1 - 6 * STEP); s.vz *= Math.max(0, 1 - 6 * STEP);
+        } else if (s.dash > 0) {
+          s.vx = s.ddx * T.dashSpeed; s.vz = s.ddz * T.dashSpeed; s.dash--;
+          if (s.dash === 0) { s.vx = s.ddx * T.runSpeed; s.vz = s.ddz * T.runSpeed; }
+        } else if (s.wallRun > 0) {
+          s.vx = s.wtx * T.wallSpeed - s.wnx * T.wallStick; s.vz = s.wtz * T.wallSpeed - s.wnz * T.wallStick;
+          s.yaw = Math.atan2(s.wtx, s.wtz); s.wallRun--; s.wallRunSteps++;
+          if (s.wallRun === 0) s.wallRunUsed = true;
+        } else if (s.boulderCharging) {
+          s.vx *= 0.7; s.vz *= 0.7;
+          const tgt = getEntity(s, s.lockId);
+          if (tgt && tgt.alive) s.yaw = Math.atan2(tgt.x - s.x, tgt.z - s.z);
+          else if (mag > 0.1) s.yaw = Math.atan2(ix, iz);
+        } else if (atkLocksHoriz) {
+          s.vx = atkStepVx; s.vz = atkStepVz;
+        } else if (s.lockH > 0) {
+          s.lockH--;
+        } else {
+          const a = (s.grounded ? T.accelG : T.accelA) * STEP;
+          const tx = mx * mag / ml * T.runSpeed, tz = mz * mag / ml * T.runSpeed;
+          const ex = tx - s.vx, ez = tz - s.vz, el = Math.hypot(ex, ez);
+          if (el <= a) { s.vx = tx; s.vz = tz; } else { s.vx += ex / el * a; s.vz += ez / el * a; }
+          const lt = getEntity(s, s.lockId);
+          if (lt && lt.alive) {
+            const wantYaw = Math.atan2(lt.x - s.x, lt.z - s.z);
+            s.yaw = wrapPi(s.yaw + wrapPi(wantYaw - s.yaw) * Math.min(1, 18 * STEP));
+          } else if (mag > 0.1) {
+            s.yaw = wrapPi(s.yaw + wrapPi(Math.atan2(mx, mz) - s.yaw) * Math.min(1, 15 * STEP));
+          }
+        }
+
+        // Vertical velocity (Verlet)
+        if (s.wallRun > 0) { s.vy = -T.wallSink; dy = s.vy * STEP; }
+        else if (s.dash > 0 && !s.grounded) { s.vy = 0; dy = 0; }
+        else if (!s.grounded) {
+          let g = T.gravity; if (s.holdOK && (bits & B.JMP) && s.vy > 0) g *= T.holdMul;
+          const vy0 = s.vy; s.vy -= g * STEP; if (s.vy < -T.terminal) s.vy = -T.terminal;
+          dy = vy0 * STEP - 0.5 * g * STEP * STEP;
+        } else dy = s.vy * STEP;
+      }
 
       collideMove(s, w, s.vx * STEP, dy, s.vz * STEP);
 
@@ -5528,11 +5573,82 @@ const Sim = (function () {
         }
         if (s.vy < 0) s.vy = 0;
         s.coyote = T.coyote; s.airJumps = 1; s.dashUsed = false; s.wallRunUsed = false; s.holdOK = false;
-        s.safeX = s.x; s.safeY = s.y; s.safeZ = s.z;
+        if (!s.inHazard && !s.inWater) { s.safeX = s.x; s.safeY = s.y; s.safeZ = s.z; }
       } else if (s.coyote > 0) s.coyote--;
       if (s.wallHit && !s.grounded) { s.dashUsed = false; s.wcStep = s.step; }
       if (s.y > s.maxApex) s.maxApex = s.y;
-      if (s.y < T.killY) respawn(s);
+      if (s.y < w.killY) respawn(s);
+
+      // Volumes & Hazards (water, breath timer, bubbles, shallow/deep lava, spikes)
+      if (s.waterLeap > 0) s.waterLeap--;
+      const wasInWater = s.inWater;
+      s.inWater = false; s.submerged = false; s.inHazard = false;
+      let hitShallowLava = false, hitDeepLava = false, hitSpike = false, waterVol = null;
+      for (let i = 0; i < w.volumes.length; i++) {
+        const v = w.volumes[i];
+        if (s.x + T.radius < v.x0 || s.x - T.radius > v.x1 || s.z + T.radius < v.z0 || s.z - T.radius > v.z1) continue;
+        if (v.kind === 'water') {
+          if (!(s.waterLeap > 0 && s.vy > 0) && s.y + 0.75 >= v.y0 && s.y + 0.75 <= v.y1) {
+            s.inWater = true; s.waterTop = v.y1; waterVol = v;
+            if (s.y + 1.45 <= v.y1) s.submerged = true;
+          }
+        } else if (s.y + T.height >= v.y0 && s.y <= v.y1) {
+          if (v.kind === 'lava_deep') hitDeepLava = true;
+          else if (v.kind === 'lava_shallow') { hitShallowLava = true; s.inHazard = true; }
+          else if (v.kind === 'spike') { hitSpike = true; s.inHazard = true; }
+        }
+      }
+      if (!wasInWater && s.inWater && waterVol) {
+        emit(s, { type: 'splash', x: s.x, y: waterVol.y1, z: s.z });
+      }
+      if (s.submerged) {
+        s.breath = Math.max(0, s.breath - STEP);
+        if (s.breath <= 0) {
+          s.breathDmgAcc += T.breathDps * STEP;
+          if (s.breathDmgAcc >= 1) {
+            const d = Math.floor(s.breathDmgAcc); s.breathDmgAcc -= d;
+            damageStorm(s, d, false, s.x, s.z, { ignoreInvuln: true, noInvuln: true, noKnockback: true, dot: true });
+          }
+        }
+      } else {
+        s.breath = Math.min(T.breathMax, s.breath + (T.breathMax / T.breathRefillSec) * STEP);
+        s.breathDmgAcc = 0;
+      }
+      for (let i = 0; i < w.bubbles.length; i++) {
+        if (s.bubbleCd[i] > 0) { s.bubbleCd[i]--; continue; }
+        const bb = w.bubbles[i];
+        if (Math.hypot(s.x - bb.x, s.y + 0.85 - bb.y, s.z - bb.z) <= (bb.r || 0.9) + T.radius) {
+          s.breath = Math.min(T.breathMax, s.breath + T.bubbleGain);
+          s.bubbleCd[i] = 720;
+          emit(s, { type: 'bubble', x: bb.x, y: bb.y, z: bb.z, idx: i });
+        }
+      }
+      if (hitDeepLava) {
+        respawn(s);
+      } else if (hitShallowLava) {
+        if (s.invuln === 0) {
+          damageStorm(s, T.lavaHitDmg, false, s.x + (s.x >= s.safeX ? 1 : -1), s.z);
+          s.vy = 9.0; s.grounded = false;
+        } else {
+          s.lavaDotAcc += T.lavaDps * STEP;
+          if (s.lavaDotAcc >= 1) {
+            const d = Math.floor(s.lavaDotAcc); s.lavaDotAcc -= d;
+            damageStorm(s, d, false, s.x, s.z, { ignoreInvuln: true, noInvuln: true, noKnockback: true, dot: true });
+          }
+        }
+      } else { s.lavaDotAcc = 0; }
+      if (hitSpike && s.invuln === 0) {
+        damageStorm(s, T.spikeDmg, false, s.x, s.z, { noKnockback: true });
+        s.x = s.safeX; s.y = s.safeY + 0.25; s.z = s.safeZ;
+        s.vx = 0; s.vy = 5.0; s.vz = 0; s.grounded = false;
+      }
+
+      // Zone tracking
+      if (w.zones) {
+        for (let i = 0; i < w.zones.length; i++) {
+          if (s.x >= w.zones[i].x0 && s.x <= w.zones[i].x1) { s.zone = i; break; }
+        }
+      }
 
       // Checkpoints / proximity lanterns (3 m trigger), gaps and finish
       for (let i = 0; i < w.cps.length; i++) {
@@ -5722,12 +5838,195 @@ const Sim = (function () {
     return { name: 'colonnade', isArena: false, boxes, cps, entities, spawn: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 }, finishX: 58 };
   }
 
+  // M4/M5 Ruined Temple: all 8 zones, 5 proximity lanterns, 14 Plague Rats + 5 Zombie Foot-Soldiers, heightfield, hazards, 40 m & 72 m swims + 2 bubbles
+  function templeDef(withBosses) {
+    const boxes = [], volumes = [], bubbles = [], cps = [], entities = [];
+    const addB = (x0, x1, y0, y1, z0, z1, tag, zone) => boxes.push([x0, x1, y0, y1, z0, z1, tag, zone]);
+
+    const zones = [
+      { name: 'Gate Approach',  x0: -20, x1: 108, isArena: false, rim: '#ff9f1c', fog: '#0f3d40' },
+      { name: 'Rat Courtyard',  x0: 108, x1: 148, isArena: true,  rim: '#ff9f1c', fog: '#12383a' },
+      { name: 'Colonnade',      x0: 148, x1: 218, isArena: false, rim: '#1c7c86', fog: '#0d2e32' },
+      { name: 'Lava Chasm',     x0: 218, x1: 338, isArena: false, rim: '#ff9f1c', fog: '#2b241d' },
+      { name: 'Flooded Crypts', x0: 338, x1: 506, isArena: false, rim: '#1c7c86', fog: '#0a2b30' },
+      { name: 'Rival Arena',    x0: 506, x1: 556, isArena: true,  rim: '#ff9f1c', fog: '#172d32' },
+      { name: 'Mech Hall',      x0: 556, x1: 600, isArena: true,  rim: '#ff9f1c', fog: '#1c1f20' },
+      { name: 'Portal',         x0: 600, x1: 645, isArena: false, rim: '#ff9f1c', fog: '#0f3d40' }
+    ];
+
+    // --- Zone 0: Gate Approach (x: -10..108, y: 0 -> -10) ---
+    addB(-10, 14, -6, 0, -4, 4, 'yard', 0);
+    addB(4, 5.6, 0, 5.5, -4, -2.5, 'pillar', 0);
+    addB(4, 5.6, 0, 5.5, 2.5, 4, 'pillar', 0);
+    addB(4, 5.6, 4.8, 5.8, -4, 4, 'wall', 0);
+    // Safe teal pool 1 under first two jumps (3 m & 4 m)
+    addB(13, 30, -6, -4, -5, 5, 'yard', 0);
+    volumes.push({ kind: 'water', x0: 13, x1: 30, y0: -4, y1: -1.8, z0: -5, z1: 5, zone: 0 });
+    addB(17, 25, -6, -2, -3.5, 3.5, 'plat', 0);
+    addB(29, 40, -8, -4, -3.5, 3.5, 'plat', 0);
+    // Safe teal pool 2 under double-jump (7 m) & dash (10.5 m)
+    addB(39, 69, -11, -9, -5, 5, 'yard', 0);
+    volumes.push({ kind: 'water', x0: 39, x1: 69, y0: -9, y1: -6.2, z0: -5, z1: 5, zone: 0 });
+    addB(47, 57, -10, -6, -3.5, 3.5, 'plat', 0);
+    addB(67.5, 79, -12, -8, -3.5, 3.5, 'plat', 0);
+    // Wall-run lesson: 6 m basalt wall across 9.5 m gap
+    addB(80.5, 86.5, -11, -3, -3.4, -2.4, 'wall', 0);
+    addB(78, 90, -14, -12.5, -4.5, 4.5, 'yard', 0);
+    volumes.push({ kind: 'water', x0: 78, x1: 90, y0: -12.5, y1: -9.5, z0: -4.5, z1: 4.5, zone: 0 });
+    addB(88.5, 98, -14, -9, -3.5, 3.5, 'plat', 0);
+    addB(98, 108, -15, -10, -4, 4, 'plat', 0);
+
+    // --- Zone 1: Rat Courtyard (x: 108..148, y: -10, 40x28 m arena) ---
+    addB(108, 148, -16, -10, -14, 14, 'yard', 1);
+    addB(108, 148, -10, -4, -15, -14, 'wall', 1);
+    addB(108, 148, -10, -4, 14, 15, 'camwall', 1);
+    addB(119, 120.8, -10, -4.5, -7, -5.2, 'pillar', 1);
+    addB(119, 120.8, -10, -4.5, 5.2, 7, 'pillar', 1);
+    addB(133, 134.8, -10, -4.5, -7, -5.2, 'pillar', 1);
+    addB(133, 134.8, -10, -4.5, 5.2, 7, 'pillar', 1);
+    // 3 rats, then 4 rats (7 total)
+    entities.push(
+      { kind: 'rat', x: 119, y: -10, z: -3.2, zone: 1 },
+      { kind: 'rat', x: 121, y: -10, z: 0.4,  zone: 1 },
+      { kind: 'rat', x: 122, y: -10, z: 3.4,  zone: 1 },
+      { kind: 'rat', x: 132, y: -10, z: -3.0, zone: 1 },
+      { kind: 'rat', x: 134, y: -10, z: -0.4, zone: 1 },
+      { kind: 'rat', x: 135, y: -10, z: 2.6,  zone: 1 },
+      { kind: 'rat', x: 137, y: -10, z: 0.2,  zone: 1 }
+    );
+    cps.push({ x: 144, y: -10, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L1 Rat Courtyard', bed: 'interior', zone: 1 });
+
+    // --- Zone 2: Colonnade (x: 148..218, y: -10, 70x14 m, 3 lanes) ---
+    addB(148, 218, -16, -10, -7, 7, 'yard', 2);
+    addB(148, 218, -10, -4, -8, -7, 'wall', 2);
+    addB(148, 218, -10, -4, 7, 8, 'camwall', 2);
+    for (let px = 156; px <= 204; px += 12) {
+      addB(px, px + 1.2, -10, -4, -3.1, -1.9, 'pillar', 2);
+      addB(px, px + 1.2, -10, -4, 1.9, 3.1, 'pillar', 2);
+    }
+    // Cracked wall shortcut in right lane + spike cluster in center lane
+    addB(180, 181.2, -10, -5.5, -6.8, -2.5, 'breakable', 2);
+    volumes.push({ kind: 'spike', x0: 178.5, x1: 181.5, y0: -10, y1: -9.3, z0: -1.4, z1: 1.4, zone: 2 });
+    // 1 lone Foot-Soldier, then 2 Foot-Soldiers + 3 Plague Rats
+    entities.push(
+      { kind: 'soldier', x: 166, y: -10, z: 0,    zone: 2 },
+      { kind: 'rat',     x: 190, y: -10, z: -2.2, zone: 2 },
+      { kind: 'rat',     x: 193, y: -10, z: 1.6,  zone: 2 },
+      { kind: 'rat',     x: 196, y: -10, z: -0.2, zone: 2 },
+      { kind: 'soldier', x: 198, y: -10, z: -0.8, zone: 2 },
+      { kind: 'soldier', x: 204, y: -10, z: 1.0,  zone: 2 }
+    );
+    cps.push({ x: 214, y: -10, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L2 Colonnade', bed: 'outdoor', zone: 2 });
+
+    // --- Zone 3: Lava Chasm (x: 218..338, descending -10 -> -24 in 3 tiers + heightfield) ---
+    // Shallow lava bed under Tier 1
+    addB(218, 258, -21, -19, -7, 7, 'yard', 3);
+    volumes.push({ kind: 'lava_shallow', x0: 218, x1: 258, y0: -19, y1: -17.5, z0: -7, z1: 7, zone: 3 });
+    addB(218, 232, -18, -10, -3.5, 3.5, 'plat', 3);
+    volumes.push({ kind: 'spike', x0: 225, x1: 227, y0: -10, y1: -9.3, z0: -3.2, z1: -0.6, zone: 3 });
+    addB(235.5, 248, -19, -12.5, -3.5, 3.5, 'plat', 3);
+    volumes.push({ kind: 'spike', x0: 241, x1: 243, y0: -12.5, y1: -11.8, z0: 0.6, z1: 3.2, zone: 3 });
+    addB(251.5, 258, -20, -14.5, -4, 4, 'plat', 3);
+    // Heightfield slope (x: 258..278, y: -14.5 -> -22)
+    const hx0 = 258, nx = 40, nz = 16, cell = 0.5, h = new Float32Array((nx + 1) * (nz + 1));
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      const t = i / nx, sm = t * t * (3 - 2 * t);
+      h[j * (nx + 1) + i] = -14.5 - 7.5 * sm;
+    }
+    const hf = { x0: hx0, z0: -4, cell, nx, nz, h, zone: 3 };
+    // Tier 2: 22 m ambush ledge (4 rats + 1 Foot-Soldier) beside spikes & shallow lava rim
+    addB(278, 300, -28, -22, -4.5, 4.5, 'yard', 3);
+    volumes.push({ kind: 'spike', x0: 288, x1: 290, y0: -22, y1: -21.3, z0: 2.2, z1: 4.2, zone: 3 });
+    volumes.push({ kind: 'lava_shallow', x0: 278, x1: 300, y0: -24, y1: -22.2, z0: -7.5, z1: -4.7, zone: 3 });
+    entities.push(
+      { kind: 'rat',     x: 283, y: -22, z: -1.6, zone: 3 },
+      { kind: 'rat',     x: 285, y: -22, z: 1.2,  zone: 3 },
+      { kind: 'rat',     x: 287, y: -22, z: -0.5, zone: 3 },
+      { kind: 'rat',     x: 290, y: -22, z: 0.6,  zone: 3 },
+      { kind: 'soldier', x: 295, y: -22, z: -0.4, zone: 3 }
+    );
+    // Tier 3: Lava run (wall-run + double-jump + air-dash over deep lava)
+    volumes.push({ kind: 'lava_deep', x0: 300, x1: 326.5, y0: -32, y1: -27.5, z0: -8, z1: 8, zone: 3 });
+    addB(301.5, 307.5, -25, -17, -3.4, -2.4, 'wall', 3);
+    addB(309, 316, -28, -23, -3.2, 3.2, 'plat', 3);
+    addB(326.5, 338, -30, -24, -4, 4, 'plat', 3);
+    cps.push({ x: 334, y: -24, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L3 Lava Chasm', bed: 'crypt', zone: 3 });
+
+    // --- Zone 4: Flooded Crypts (x: 338..508: 40 m swim, 24x18 dry room, 72 m swim + 2 bubbles) ---
+    addB(338, 342, -31, -24, -4, 4, 'plat', 4);
+    // Chamber 1: 4 m entry dive shaft (342..346) + 40 m submerged hall (346..386) + 4 m exit rise shaft (386..390)
+    addB(342, 390, -33, -30, -4, 4, 'yard', 4);
+    addB(346, 386, -24.5, -22.5, -4, 4, 'wall', 4);
+    addB(342, 390, -30, -22.5, -5, -4, 'wall', 4);
+    addB(342, 390, -30, -22.5, 4, 5, 'camwall', 4);
+    volumes.push({ kind: 'water', x0: 342, x1: 390, y0: -30, y1: -23.4, z0: -4, z1: 4, zone: 4 });
+    // Chamber 2: 24x18 m dry landing room (x: 390..414, 1 Foot-Soldier)
+    addB(390, 414, -30, -24, -9, 9, 'yard', 4);
+    addB(390, 414, -24, -18, -10, -9, 'wall', 4);
+    addB(390, 414, -24, -18, 9, 10, 'camwall', 4);
+    entities.push({ kind: 'soldier', x: 402, y: -24, z: 0, zone: 4 });
+    // Chamber 3: 4 m entry dive shaft (414..418) + 72 m submerged passage (418..490) + 4 m rising shaft (490..494)
+    addB(414, 494, -33, -30, -4, 4, 'yard', 4);
+    addB(418, 490, -24.5, -22.5, -4, 4, 'wall', 4);
+    addB(414, 494, -30, -19, -5, -4, 'wall', 4);
+    addB(414, 494, -30, -19, 4, 5, 'camwall', 4);
+    volumes.push({ kind: 'water', x0: 414, x1: 494, y0: -30, y1: -19.2, z0: -4, z1: 4, zone: 4 });
+    bubbles.push(
+      { x: 442, y: -27.2, z: 0, r: 0.95, zone: 4 },
+      { x: 466, y: -27.2, z: 0, r: 0.95, zone: 4 }
+    );
+    // Dry shaft top platform & Lantern L4
+    addB(494, 506, -28, -20, -4.5, 4.5, 'plat', 4);
+    cps.push({ x: 500, y: -20, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L4 Flooded Crypts', bed: 'boss', zone: 4 });
+
+    // --- Zone 5: Rival Arena (x: 506..556, y: -20, 28 m arena + bridge seal) ---
+    addB(506, 518, -23, -20, -2.5, 2.5, 'plat', 5);
+    volumes.push({ kind: 'water', x0: 506, x1: 518, y0: -26, y1: -23.2, z0: -9, z1: 9, zone: 5 });
+    addB(517.5, 518.5, -20, -14, -3, 3, 'seal', 5);
+    addB(518, 546, -26, -20, -14, 14, 'yard', 5);
+    addB(518, 546, -20, -14, -15, -14, 'wall', 5);
+    addB(518, 546, -20, -14, 14, 15, 'camwall', 5);
+    volumes.push({ kind: 'lava_shallow', x0: 518, x1: 546, y0: -21, y1: -19.7, z0: -13.9, z1: -12.4, zone: 5 });
+    volumes.push({ kind: 'lava_shallow', x0: 518, x1: 546, y0: -21, y1: -19.7, z0: 12.4, z1: 13.9, zone: 5 });
+    addB(545.5, 546.5, -20, -14, -3, 3, 'seal', 5);
+    addB(546, 556, -23, -20, -2.5, 2.5, 'plat', 5);
+
+    // --- Zone 6: Mech Hall (x: 556..600, y: -20, 36x28 m cleared floor, 10 m ceiling) ---
+    addB(556, 600, -26, -20, -14, 14, 'yard', 6);
+    addB(556, 600, -20, -10, -15, -14, 'wall', 6);
+    addB(556, 600, -20, -10, 14, 15, 'camwall', 6);
+    addB(598.8, 600, -20, -12, -4, 4, 'seal', 6);
+    cps.push({ x: 559, y: -20, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L5 Mech Hall', bed: 'boss', zone: 6 });
+
+    // --- Zone 7: Portal (x: 600..634, 20 m open-sky stair + ring gate) ---
+    for (let s = 0; s < 20; s++) {
+      const sy = -20 + (s + 1) * 0.3;
+      addB(600 + s, 601 + s, -26, sy, -4.5, 4.5, 'plat', 7);
+    }
+    addB(620, 634, -22, -14, -6, 6, 'finish', 7);
+
+    if (withBosses) {
+      entities.push(
+        { kind: 'rival', x: 534, y: -20, z: 0, zone: 5 },
+        { kind: 'mech',  x: 582, y: -20, z: 0, zone: 6 }
+      );
+    }
+
+    return {
+      name: 'temple', isArena: false, zones, boxes, hf, cps, entities, volumes, bubbles,
+      spawn: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 },
+      killY: -46, finishX: 626,
+      portal: { x: 627, y: -14, z: 0, r: 2.5 }
+    };
+  }
+
   const worlds = {};
   function getWorld(name) {
     if (!worlds[name]) {
       if (name === 'course') worlds[name] = makeWorld(courseDef());
       else if (name === 'arena') worlds[name] = makeWorld(arenaDef());
       else if (name === 'colonnade') worlds[name] = makeWorld(colonnadeDef());
+      else if (name === 'temple') worlds[name] = makeWorld(templeDef(false));
       else worlds[name] = makeWorld({ name: 'field', boxes: [[-100, 100, -10, 0, -100, 100, 'ground']], spawn: SPAWN });
     }
     return worlds[name];
@@ -6076,6 +6375,122 @@ const Sim = (function () {
     };
   }
 
+  /* ---------- M4 Ruined Temple bot playthrough (Gate Approach -> Mech Hall L5) ---------- */
+  function runTempleBot() {
+    const s = create('temple');
+    const rec = [];
+    const ratsTotal = s.entities.filter(e => e.kind === 'rat').length;
+    const soldiersTotal = s.entities.filter(e => e.kind === 'soldier').length;
+    const lanternSteps = [];
+    let swim1Spare = 0, swim2Spare = 0, inSwim1 = false, inSwim2 = false, bubblesGot = 0;
+
+    // Key traversal waypoints (x jump triggers & techniques)
+    const jumps = [
+      { x0: 13.6, x1: 17, tech: 'single' },
+      { x0: 24.6, x1: 29, tech: 'single' },
+      { x0: 39.6, x1: 47, tech: 'double' },
+      { x0: 56.6, x1: 67.5, tech: 'dash' },
+      { x0: 78.6, x1: 88.5, tech: 'wall' },
+      { x0: 177.2, x1: 182, tech: 'single' }, // jump Colonnade center spikes
+      { x0: 231.5, x1: 235.5, tech: 'single' }, // Lava Chasm Tier 1 gap 1
+      { x0: 247.5, x1: 251.5, tech: 'single' }, // Lava Chasm Tier 1 gap 2
+      { x0: 299.6, x1: 309, tech: 'wall' }, // Lava Run wall-run
+      { x0: 315.85, x1: 326.5, tech: 'dash' } // Lava Run air-dash
+    ];
+
+    for (let i = 0; i < 9500; i++) {
+      let sx = 1, sy = 0, bits = 0;
+
+      if (s.inWater) {
+        // Swim right in path plane! Dive in entry shafts, hold depth under ceilings, rise in exit shafts
+        if ((s.x >= 386.2 && s.x < 391) || (s.x >= 490.2 && s.x < 495)) {
+          sx = 0.7; sy = 1.0;
+          if (s.y + 1.2 >= s.waterTop - 0.18) { sx = 1; if (i % 6 === 0) bits |= B.JMP; }
+          else if (i % 10 === 0) bits |= B.JMP;
+        } else if (s.x >= 342 && s.x < 386.2) {
+          sx = s.y > -26.5 ? 0.35 : 1.0;
+          sy = s.y > -27.2 ? -0.9 : (s.y < -28.0 ? 0.5 : 0);
+        } else if (s.x >= 414 && s.x < 490.2) {
+          sx = s.y > -26.5 ? 0.35 : 1.0;
+          sy = s.y > -27.2 ? -0.9 : (s.y < -27.8 ? 0.5 : 0);
+        } else {
+          sx = 1; sy = 0.8; if (i % 10 === 0) bits |= B.JMP;
+        }
+      } else {
+        // Choose clean Z lane to avoid side spikes and line up with wall-run walls
+        let wantZ = 0;
+        if (s.x > 74 && s.x < 80) wantZ = -1.8;
+        else if (s.x > 222 && s.x < 231) wantZ = 1.6;
+        else if (s.x > 238 && s.x < 246) wantZ = -1.6;
+        else if (s.x > 284 && s.x < 300) wantZ = -1.8;
+        if (s.grounded) sy = clamp((s.z - wantZ) * 0.7, -0.7, 0.7);
+
+        // Check upcoming gap jump trigger
+        let activeJ = null;
+        for (let k = 0; k < jumps.length; k++) {
+          const j = jumps[k];
+          if (s.x >= j.x0 - 0.3 && s.x <= j.x1 + 0.3) { activeJ = j; break; }
+        }
+        if (activeJ) {
+          if (s.grounded && s.x >= activeJ.x0 && s.x < activeJ.x0 + 1.6) bits |= B.JMP;
+          else if (!s.grounded) {
+            if (activeJ.tech === 'wall') {
+              if (s.wallRun > 0 || !s.wallRunUsed) sy = 0.65;
+              if (s.wallRunUsed && s.wallRun === 0 && s.airJumps > 0 && s.vy < -1) bits |= B.JMP;
+            } else if (activeJ.tech === 'double' || activeJ.tech === 'dash') {
+              if (s.airJumps > 0 && s.vy <= 0 && s.coyote === 0) bits |= B.JMP;
+              else if (activeJ.tech === 'dash' && s.airJumps === 0 && s.vy <= 0 && !s.dashUsed && s.dash === 0) bits |= B.DSH;
+            }
+          }
+        }
+        // Step-out drop into Flooded Crypts chambers
+        if (s.x > 340 && s.x < 344 && s.grounded) sx = 1;
+        // Quick defensive dash past enemies if taking close pressure
+        if (!activeJ && s.grounded && s.dash === 0 && i % 48 === 0 && (s.zone === 1 || s.zone === 2 || s.zone === 3)) {
+          bits |= B.DSH;
+        }
+      }
+
+      const snap = { sx, sy, bits, dx: 0, dy: 0 };
+      rec.push(snap);
+      const prevLit = s.lanternLit.filter(Boolean).length;
+      step(s, snap);
+
+      for (let evI = 0; evI < s.events.length; evI++) {
+        if (s.events[evI].type === 'bubble') bubblesGot++;
+      }
+
+      const nowLit = s.lanternLit.filter(Boolean).length;
+      if (nowLit > prevLit) lanternSteps.push(s.step);
+
+      // Measure spare breath at the end of Chamber 1 (40 m) and Chamber 3 (72 m)
+      if (s.x >= 348 && s.x <= 386 && s.submerged) inSwim1 = true;
+      if (inSwim1 && s.x >= 388 && !s.submerged) { swim1Spare = Math.round(s.breath * 10) / 10; inSwim1 = false; }
+      if (s.x >= 420 && s.x <= 490 && s.submerged) inSwim2 = true;
+      if (inSwim2 && s.x >= 492 && !s.submerged) { swim2Spare = Math.round(s.breath * 10) / 10; inSwim2 = false; }
+
+      // Stop once all 5 lanterns are reached (L5 at Mech Hall entrance)
+      if (nowLit === 5 && s.x >= 560) break;
+    }
+
+    const lanternsReached = s.lanternLit.filter(Boolean).length;
+    const h1 = hash(s);
+    const rep = replayList('temple', rec);
+    const same = rep.hash === h1;
+    const enemyCountOk = ratsTotal === 14 && soldiersTotal === 5;
+    const swimOk = swim1Spare >= 15 && swim2Spare >= 12 && bubblesGot >= 2;
+    const pass = lanternsReached === 5 && enemyCountOk && swimOk && same && !s.nan;
+
+    return {
+      pass, same, nan: s.nan,
+      lanternsReached, lanternSteps,
+      ratsTotal, soldiersTotal, enemyCountOk,
+      swim1Spare, swim2Spare, bubblesGot, swimOk,
+      deaths: s.deaths, respawns: s.respawns,
+      steps: rec.length, rec, hash: h1
+    };
+  }
+
   /* ---------- M1 measurement (headless, uses the real step) ---------- */
   function synthWorld(boxes) { return makeWorld({ name: 'synth', boxes, spawn: SPAWN }); }
   function synthState(w, x, y) {
@@ -6153,7 +6568,7 @@ const Sim = (function () {
     STEP, T, ATK, ENEMY, B, SPAWN, CW,
     create, reset, step, hash, getEntity, damageStorm,
     scripted, runScripted, pilot, drive, runPilot, replayList,
-    measure, runCombatTest, measureAttackFrames, runColonnadeTest,
+    measure, runCombatTest, measureAttackFrames, runColonnadeTest, runTempleBot,
     getWorld, rebuildWorld, wrapPi, boxDist, isCut, snapCam
   };
 })();
@@ -6312,75 +6727,103 @@ const Models = (function () {
     return { root, body, mat, heavy: !!heavy };
   }
 
-  // Plague Rat: low and long silhouette, hunched spine, amber eyes (never cyan), snout, ears, tail, inverted-hull outline
+  function mergeParts(geos) {
+    let vTot = 0, iTot = 0;
+    for (let g = 0; g < geos.length; g++) {
+      vTot += geos[g].attributes.position.count;
+      iTot += geos[g].index ? geos[g].index.count : geos[g].attributes.position.count;
+    }
+    const pos = new Float32Array(vTot * 3), nrm = new Float32Array(vTot * 3), col = new Float32Array(vTot * 3);
+    const idx = new Uint32Array(iTot);
+    let vOff = 0, iOff = 0;
+    for (let g = 0; g < geos.length; g++) {
+      const geo = geos[g], p = geo.attributes.position, n = geo.attributes.normal, c = geo.attributes.aCol;
+      pos.set(p.array, vOff * 3); nrm.set(n.array, vOff * 3); col.set(c.array, vOff * 3);
+      if (geo.index) { const ia = geo.index.array; for (let k = 0; k < ia.length; k++) idx[iOff++] = ia[k] + vOff; }
+      else { for (let k = 0; k < p.count; k++) idx[iOff++] = k + vOff; }
+      vOff += p.count; geo.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+    out.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return out;
+  }
+
+  // Plague Rat: low and long silhouette, hunched spine, amber eyes (never cyan), snout, ears, tail, inverted-hull outline (3 draw calls total)
   function makeRat(deps) {
     const { makeEnemyMat, matOutline, hexRGB, PAL, ROLE_FLAGS } = deps;
     const root = new THREE.Group();
     const mat = makeEnemyMat();
     const body = new THREE.Group(); root.add(body);
-    const add = (geo, hex, parent, x, y, z, out) => {
-      paintSolid(geo, hex, hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan);
-      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m);
-      if (out !== false) m.add(new THREE.Mesh(geo, matOutline));
-      return m;
+    const part = (geo, hex, x, y, z, rx) => {
+      if (rx) geo.rotateX(rx);
+      geo.translate(x, y, z);
+      return paintSolid(geo, hex, hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan);
     };
-    const torso = add(new THREE.CapsuleGeometry(0.18, 0.42, 4, 8), '#322b26', body, 0, 0.24, 0);
-    torso.rotation.x = Math.PI / 2;
-    const head = new THREE.Group(); head.position.set(0, 0.26, 0.34); body.add(head);
-    const snout = add(new THREE.ConeGeometry(0.13, 0.28, 6), '#3d332c', head, 0, -0.02, 0.12);
-    snout.rotation.x = Math.PI / 2;
-    add(new THREE.SphereGeometry(0.032, 6, 6), '#ff9f1c', head, 0.07, 0.04, 0.1, false);
-    add(new THREE.SphereGeometry(0.032, 6, 6), '#ff9f1c', head, -0.07, 0.04, 0.1, false);
-    add(new THREE.SphereGeometry(0.055, 6, 6), '#4a3a30', head, 0.09, 0.1, -0.04, false);
-    add(new THREE.SphereGeometry(0.055, 6, 6), '#4a3a30', head, -0.09, 0.1, -0.04, false);
+    const bodyGeo = mergeParts([
+      part(new THREE.CapsuleGeometry(0.18, 0.42, 4, 8), '#322b26', 0, 0.24, 0, Math.PI / 2),
+      part(new THREE.ConeGeometry(0.13, 0.28, 6), '#3d332c', 0, 0.24, 0.46, Math.PI / 2),
+      part(new THREE.SphereGeometry(0.032, 6, 6), '#ff9f1c', 0.07, 0.30, 0.44),
+      part(new THREE.SphereGeometry(0.032, 6, 6), '#ff9f1c', -0.07, 0.30, 0.44),
+      part(new THREE.SphereGeometry(0.055, 6, 6), '#4a3a30', 0.09, 0.36, 0.30),
+      part(new THREE.SphereGeometry(0.055, 6, 6), '#4a3a30', -0.09, 0.36, 0.30),
+      part(new THREE.BoxGeometry(0.07, 0.18, 0.07), '#231e1b', 0.14, 0.08, 0.18),
+      part(new THREE.BoxGeometry(0.07, 0.18, 0.07), '#231e1b', -0.14, 0.08, 0.18),
+      part(new THREE.BoxGeometry(0.07, 0.18, 0.07), '#231e1b', 0.15, 0.08, -0.18),
+      part(new THREE.BoxGeometry(0.07, 0.18, 0.07), '#231e1b', -0.15, 0.08, -0.18)
+    ]);
+    const bm = new THREE.Mesh(bodyGeo, mat); body.add(bm);
+    bm.add(new THREE.Mesh(bodyGeo, matOutline));
     const tail = new THREE.Group(); tail.position.set(0, 0.22, -0.32); body.add(tail);
-    const tailM = add(new THREE.ConeGeometry(0.04, 0.48, 5), '#4f3a36', tail, 0, 0.04, -0.24, false);
-    tailM.rotation.x = -Math.PI / 2 + 0.2;
-    const legs = [];
-    for (const [lx, lz] of [[0.14, 0.18], [-0.14, 0.18], [0.15, -0.18], [-0.15, -0.18]]) {
-      const lg = new THREE.Group(); lg.position.set(lx, 0.16, lz); body.add(lg);
-      add(new THREE.BoxGeometry(0.07, 0.18, 0.07), '#231e1b', lg, 0, -0.08, 0, false);
-      legs.push(lg);
-    }
-    return { root, body, head, tail, legs, mat, kind: 'rat' };
+    const tailGeo = part(new THREE.ConeGeometry(0.04, 0.48, 5), '#4f3a36', 0, 0.04, -0.24, -Math.PI / 2 + 0.2);
+    tail.add(new THREE.Mesh(tailGeo, mat));
+    return { root, body, tail, mat, kind: 'rat' };
   }
 
-  // Zombie Foot-Soldier: tall hunched silhouette (1.8 m), raised club weapon on anchor_weapon, inverted-hull outline
+  // Zombie Foot-Soldier: tall hunched silhouette (1.8 m), raised club weapon on anchor_weapon, inverted-hull outline (7 draw calls total)
   function makeSoldier(deps) {
     const { makeEnemyMat, matOutline, hexRGB, PAL, ROLE_FLAGS } = deps;
     const root = new THREE.Group();
     const mat = makeEnemyMat();
     const body = new THREE.Group(); body.position.y = 0.88; root.add(body);
-    const add = (geo, hex, parent, x, y, z, out) => {
-      paintSolid(geo, hex, hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan);
-      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m);
-      if (out !== false) m.add(new THREE.Mesh(geo, matOutline));
-      return m;
+    const part = (geo, hex, x, y, z, rx) => {
+      if (rx) geo.rotateX(rx);
+      geo.translate(x, y, z);
+      return paintSolid(geo, hex, hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan);
     };
-    add(new THREE.CapsuleGeometry(0.28, 0.48, 4, 10), '#353b34', body, 0, 0.35, 0);
-    add(new THREE.BoxGeometry(0.24, 0.2, 0.28), '#262b26', body, 0.34, 0.62, 0.02);
-    add(new THREE.BoxGeometry(0.24, 0.2, 0.28), '#262b26', body, -0.34, 0.62, 0.02);
-    const head = new THREE.Group(); head.position.set(0, 0.86, 0.14); body.add(head);
-    add(new THREE.SphereGeometry(0.21, 10, 8), '#5a6354', head, 0, 0, 0);
-    add(new THREE.BoxGeometry(0.05, 0.04, 0.04), '#ff9f1c', head, 0.07, 0.02, 0.19, false);
-    add(new THREE.BoxGeometry(0.05, 0.04, 0.04), '#ff9f1c', head, -0.07, 0.02, 0.19, false);
+    const torsoGeo = mergeParts([
+      part(new THREE.CapsuleGeometry(0.28, 0.48, 4, 10), '#353b34', 0, 0.35, 0),
+      part(new THREE.BoxGeometry(0.24, 0.2, 0.28), '#262b26', 0.34, 0.62, 0.02),
+      part(new THREE.BoxGeometry(0.24, 0.2, 0.28), '#262b26', -0.34, 0.62, 0.02),
+      part(new THREE.SphereGeometry(0.21, 10, 8), '#5a6354', 0, 0.86, 0.14),
+      part(new THREE.BoxGeometry(0.05, 0.04, 0.04), '#ff9f1c', 0.07, 0.88, 0.33),
+      part(new THREE.BoxGeometry(0.05, 0.04, 0.04), '#ff9f1c', -0.07, 0.88, 0.33)
+    ]);
+    const tm = new THREE.Mesh(torsoGeo, mat); body.add(tm);
+    tm.add(new THREE.Mesh(torsoGeo, matOutline));
 
     const armL = new THREE.Group(); armL.position.set(0.36, 0.58, 0.06); body.add(armL);
-    add(new THREE.CapsuleGeometry(0.09, 0.44, 4, 8), '#474f43', armL, 0, -0.28, 0);
+    const armLGeo = part(new THREE.CapsuleGeometry(0.09, 0.44, 4, 8), '#474f43', 0, -0.28, 0);
+    armL.add(new THREE.Mesh(armLGeo, mat));
 
     const armR = new THREE.Group(); armR.position.set(-0.36, 0.58, 0.06); body.add(armR);
-    add(new THREE.CapsuleGeometry(0.09, 0.44, 4, 8), '#474f43', armR, 0, -0.28, 0);
-    // anchor_weapon carries heavy club
     const anchorWeapon = new THREE.Group(); anchorWeapon.name = 'anchor_weapon'; anchorWeapon.position.set(0, -0.54, 0.12); armR.add(anchorWeapon);
-    add(new THREE.CylinderGeometry(0.05, 0.04, 0.65, 6), '#3d2c20', anchorWeapon, 0, 0, 0.32, false).rotation.x = Math.PI / 2;
-    add(new THREE.BoxGeometry(0.24, 0.24, 0.46), '#4a433d', anchorWeapon, 0, 0, 0.78);
-    add(new THREE.BoxGeometry(0.28, 0.06, 0.06), '#ff9f1c', anchorWeapon, 0, 0, 0.85, false);
+    const clubGeo = mergeParts([
+      part(new THREE.CapsuleGeometry(0.09, 0.44, 4, 8), '#474f43', 0, 0.26, -0.12),
+      part(new THREE.CylinderGeometry(0.05, 0.04, 0.65, 6), '#3d2c20', 0, 0, 0.32, Math.PI / 2),
+      part(new THREE.BoxGeometry(0.24, 0.24, 0.46), '#4a433d', 0, 0, 0.78),
+      part(new THREE.BoxGeometry(0.28, 0.06, 0.06), '#ff9f1c', 0, 0, 0.85)
+    ]);
+    const cm = new THREE.Mesh(clubGeo, mat); anchorWeapon.add(cm);
+    cm.add(new THREE.Mesh(clubGeo, matOutline));
 
     const legL = new THREE.Group(); legL.position.set(0.16, -0.05, 0); body.add(legL);
-    add(new THREE.CapsuleGeometry(0.11, 0.58, 4, 8), '#232824', legL, 0, -0.4, 0);
+    legL.add(new THREE.Mesh(part(new THREE.CapsuleGeometry(0.11, 0.58, 4, 8), '#232824', 0, -0.4, 0), mat));
     const legR = new THREE.Group(); legR.position.set(-0.16, -0.05, 0); body.add(legR);
-    add(new THREE.CapsuleGeometry(0.11, 0.58, 4, 8), '#232824', legR, 0, -0.4, 0);
-    return { root, body, head, armL, armR, legL, legR, anchors: { anchor_weapon: anchorWeapon }, mat, kind: 'soldier' };
+    legR.add(new THREE.Mesh(part(new THREE.CapsuleGeometry(0.11, 0.58, 4, 8), '#232824', 0, -0.4, 0), mat));
+    return { root, body, armL, armR, legL, legR, anchors: { anchor_weapon: anchorWeapon }, mat, kind: 'soldier' };
   }
 
   function animateEntity(v, e, timeSec) {
@@ -6999,8 +7442,8 @@ const AudioEng = (function () {
 /* ===== APP: Ninja Saga runtime. Sections follow the Technical Spec order. ===== */
 (function () {
 'use strict';
-const BUILD = 'M3-01';
-const FILE_SIZE = Number('0958907');
+const BUILD = 'M4-01';
+const FILE_SIZE = Number('0991901');
 const $ = (s) => document.querySelector(s);
 const now = () => performance.now();
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -7022,7 +7465,7 @@ const BTN = [
   { id: 'EAR', bit: Sim.B.EAR, r: 26, label: 'EAR', dx: 150, dy: 112 },
   { id: 'LCK', bit: Sim.B.LCK, r: 24, label: 'LCK', dx: 236, dy: 62 }
 ];
-const DEFAULT_WORLD = 'colonnade';
+const DEFAULT_WORLD = 'temple';
 
 /* ---------- math and utilities ---------- */
 function hex3(h) { const n = parseInt(h.slice(1), 16); return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
@@ -7044,6 +7487,7 @@ const CHK = {
 const M1 = { reach: null, play: null, cbot: null, perf: null, camMin: 1e9, camClip: 0, lastClip: 0, pre: null, aaVerdict: '' };
 const M2 = { combat: null, perf: null, pre: null };
 const M3 = { encounter: null, pre: null };
+const M4 = { temple: null, pre: null };
 const TOUCH = { down: 0, maxSim: 0, slideAJ: 0, cancels: 0, edgeCancels: 0, violations: 0, testT0: 0, testEnd: 0, testMax: 0, edgeDrags: 0, edgeDowns: 0, minX0: 1e9, taps: 0, holds: 0, prevN: 0, prevB: 0, result: null };
 
 /* ---------- input ---------- */
@@ -7340,9 +7784,29 @@ function paintHF() {
 
 const lavaMat = toonMaterial('env', 2, 0);
 const lavaGeo = new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2);
-const lavaMesh = new THREE.Mesh(colorGeom(lavaGeo, PAL.lava, 'env'), lavaMat); lavaMesh.position.y = -19; scene.add(lavaMesh);
+const lavaMesh = new THREE.Mesh(colorGeom(lavaGeo, PAL.lava, 'env'), lavaMat); lavaMesh.position.y = -36; scene.add(lavaMesh);
 function paintLava() { const c = hexRGB(PALNOW.lava), a = lavaGeo.attributes.aCol; for (let v = 0; v < a.count; v++) a.setXYZ(v, c[0], c[1], c[2]); a.needsUpdate = true; }
 paintLava();
+
+const waterMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: Object.assign({ uTime: { value: 0 }, uCol: { value: hex3(PAL.water) } }, U),
+  vertexShader: 'varying vec3 vW; varying float vD; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vW=wp.xyz; vec4 mv=viewMatrix*wp; vD=-mv.z; gl_Position=projectionMatrix*mv; }',
+  fragmentShader: `precision highp float; uniform float uTime,uFogNear,uFogFar; uniform vec3 uCol,uFogCol; varying vec3 vW; varying float vD;
+  void main(){ float w=sin(vW.x*1.6+uTime*2.4)*0.5+cos(vW.z*1.9-uTime*1.8)*0.5;
+   vec3 c=mix(uCol*0.85,vec3(0.75,0.92,0.94),smoothstep(0.65,0.98,w)*0.4);
+   float f=clamp((vD-uFogNear)/(uFogFar-uFogNear),0.0,1.0); gl_FragColor=vec4(mix(c,uFogCol,f),0.56); }`
+});
+const lavaVolMat = new THREE.ShaderMaterial({
+  uniforms: Object.assign({ uTime: { value: 0 }, uA: { value: hex3(PAL.lava) }, uB: { value: hex3(PAL.orange) } }, U),
+  vertexShader: 'varying vec3 vW; varying float vD; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vW=wp.xyz; vec4 mv=viewMatrix*wp; vD=-mv.z; gl_Position=projectionMatrix*mv; }',
+  fragmentShader: `precision highp float; uniform float uTime,uFogNear,uFogFar; uniform vec3 uA,uB,uFogCol; varying vec3 vW; varying float vD;
+  void main(){ float p=sin(vW.x*0.9+uTime*1.8)*cos(vW.z*1.1-uTime*1.4)*0.5+0.5;
+   vec3 c=mix(uA,uB,smoothstep(0.25,0.85,p)); float f=clamp((vD-uFogNear)/(uFogFar-uFogNear),0.0,1.0); gl_FragColor=vec4(mix(c,uFogCol,f),1.0); }`
+});
+const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xbfe8ec, transparent: true, opacity: 0.72, depthWrite: false });
+const steamTileMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.25, depthWrite: false });
+const portalCoreMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
 
 function clearGroup(g) { while (g.children.length) g.remove(g.children[0]); }
 
@@ -7376,7 +7840,7 @@ function mergeGeos(geos) {
   return out;
 }
 
-let zoneGroups = new Map();
+let zoneGroups = new Map(), bubbleMeshes = [], steamTileMeshes = [], portalCoreMesh = null;
 function getZoneGroup(z) {
   let g = zoneGroups.get(z);
   if (!g) { g = new THREE.Group(); worldGroup.add(g); zoneGroups.set(z, g); }
@@ -7387,13 +7851,19 @@ function rebuildWorldScene(worldName) {
   clearGroup(worldGroup);
   clearGroup(entityGroup);
   worldParts = []; cutParts = []; breakMeshes = new Map(); lanternFlames = []; hfGeo = null; entityViews = new Map(); zoneGroups = new Map();
+  bubbleMeshes = []; steamTileMeshes = []; portalCoreMesh = null;
   fieldGroup.visible = worldName === 'field';
   worldGroup.visible = worldName !== 'field';
   lavaMesh.visible = worldName !== 'field';
+  lavaMesh.position.y = worldName === 'temple' ? -36 : -19;
   if (worldName === 'field') return;
 
   const w = Sim.getWorld(worldName);
   const staticByZone = new Map();
+  const pushStatic = (z, geo) => {
+    let arr = staticByZone.get(z); if (!arr) { arr = []; staticByZone.set(z, arr); }
+    arr.push(geo);
+  };
   w.boxes.forEach((b, i) => {
     const geo = colorGeom(new THREE.BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), '#808080', 'env');
     paintBox(geo, b.tag, i);
@@ -7414,20 +7884,85 @@ function rebuildWorldScene(worldName) {
           crack.rotation.x = 0.42; m.add(crack);
           const crack2 = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, 0.12, (b.z1 - b.z0) * 0.55), PAL.orange, 'env'), lavaMat);
           crack2.rotation.x = -0.55; m.add(crack2);
+        } else if (seal) {
+          const glow = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, b.y1 - b.y0, 0.35), PAL.orange, 'env'), lavaMat);
+          m.add(glow);
         }
       }
     } else {
       geo.translate((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
-      const z = b.zone || 0;
-      let arr = staticByZone.get(z); if (!arr) { arr = []; staticByZone.set(z, arr); }
-      arr.push(geo);
+      pushStatic(b.zone || 0, geo);
     }
   });
+
+  // Render volumes: teal water planes, scrolling shallow/deep lava, and basalt spike clusters
+  (w.volumes || []).forEach((v) => {
+    const z = v.zone || 0, vw = v.x1 - v.x0, vh = v.y1 - v.y0, vd = v.z1 - v.z0;
+    const cx = (v.x0 + v.x1) * 0.5, cy = (v.y0 + v.y1) * 0.5, cz = (v.z0 + v.z1) * 0.5;
+    if (v.kind === 'water') {
+      const surf = new THREE.Mesh(new THREE.PlaneGeometry(vw, vd).rotateX(-Math.PI / 2), waterMat);
+      surf.position.set(cx, v.y1, cz);
+      getZoneGroup(z).add(surf);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(vw, vh, vd), waterMat);
+      body.position.set(cx, cy, cz);
+      getZoneGroup(z).add(body);
+    } else if (v.kind === 'lava_shallow' || v.kind === 'lava_deep') {
+      const lm = new THREE.Mesh(new THREE.PlaneGeometry(vw, vd).rotateX(-Math.PI / 2), lavaVolMat);
+      lm.position.set(cx, v.y1, cz);
+      getZoneGroup(z).add(lm);
+    } else if (v.kind === 'spike') {
+      const cols = Math.max(2, Math.round(vw / 0.85)), rows = Math.max(2, Math.round(vd / 0.85));
+      for (let ix = 0; ix < cols; ix++) for (let iz = 0; iz < rows; iz++) {
+        const sg = colorGeom(new THREE.ConeGeometry(0.24, vh + 0.15, 5), '#3a3430', 'env');
+        sg.translate(v.x0 + (ix + 0.5) * (vw / cols), v.y0 + (vh + 0.15) * 0.5, v.z0 + (iz + 0.5) * (vd / rows));
+        pushStatic(z, sg);
+      }
+    }
+  });
+
   staticByZone.forEach((geos, z) => {
     const merged = mergeGeos(geos);
     getZoneGroup(z).add(new THREE.Mesh(merged, matEnv));
     geos.forEach(g => g.dispose());
   });
+
+  // Air bubble pickups (pale translucent white-teal, never cyan #00f5d4)
+  (w.bubbles || []).forEach((bb, idx) => {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(bb.r * 0.62, 1), bubbleMat);
+    m.position.set(bb.x, bb.y, bb.z);
+    getZoneGroup(bb.zone || 0).add(m);
+    bubbleMeshes.push({ m, bb, idx });
+  });
+
+  // Mech Hall glowing floor tiles (Zone 6 Steam Vent markers, merged into 1 draw call)
+  if (worldName === 'temple') {
+    const tileGeos = [];
+    for (let tx = 564; tx <= 592; tx += 7) {
+      for (let tz = -8; tz <= 8; tz += 8) {
+        const tg = colorGeom(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), PAL.orange, 'env');
+        tg.translate(tx, -19.94, tz);
+        tileGeos.push(tg);
+      }
+    }
+    const mergedTiles = mergeGeos(tileGeos);
+    tileGeos.forEach(g => g.dispose());
+    const tm = new THREE.Mesh(mergedTiles, steamTileMat);
+    getZoneGroup(6).add(tm);
+    steamTileMeshes.push(tm);
+  }
+
+  // Zone 7 Portal Ring Gate
+  if (w.portal) {
+    const pg = new THREE.Group();
+    pg.position.set(w.portal.x, w.portal.y + 3.2, w.portal.z);
+    const ring = new THREE.Mesh(colorGeom(new THREE.TorusGeometry(2.7, 0.38, 8, 24), '#3a3f3c', 'env'), matEnv);
+    ring.rotation.y = Math.PI / 2;
+    pg.add(ring);
+    portalCoreMesh = new THREE.Mesh(new THREE.CircleGeometry(2.35, 20), portalCoreMat);
+    portalCoreMesh.rotation.y = Math.PI / 2;
+    pg.add(portalCoreMesh);
+    getZoneGroup(7).add(pg);
+  }
 
   if (w.hf) {
     const hf = w.hf, W1 = hf.nx + 1, pos = new Float32Array(W1 * (hf.nz + 1) * 3), idx = [];
@@ -7460,7 +7995,11 @@ const _flashOrange = hex3('#ff9f1c');
 const _flashBlue = hex3('#3b8fe0');
 
 function syncEntityViews(alpha) {
-  const tSec = now() * 0.001;
+  const tSec = now() * 0.001, hasZones = !!sim.w.zones;
+  // Zone streaming/culling: only current zone and direct neighbours are visible/rendered
+  zoneGroups.forEach((g, z) => {
+    g.visible = !hasZones || Math.abs(z - sim.zone) <= 1;
+  });
   for (let i = 0; i < sim.entities.length; i++) {
     const e = sim.entities[i];
     let v = entityViews.get(e.id);
@@ -7470,8 +8009,9 @@ function syncEntityViews(alpha) {
       entityGroup.add(v.root);
       entityViews.set(e.id, v);
     }
-    v.root.visible = e.alive;
-    if (!e.alive) continue;
+    const inZoneWindow = !hasZones || Math.abs((e.zone || 0) - sim.zone) <= 1;
+    v.root.visible = e.alive && inZoneWindow;
+    if (!v.root.visible) continue;
     v.root.position.set(lerp(e.px, e.x, alpha), lerp(e.py, e.y, alpha), lerp(e.pz, e.z, alpha));
     v.root.rotation.y = e.pyaw + Sim.wrapPi(e.yaw - e.pyaw) * alpha;
     if (e.flash > 0) {
@@ -7496,6 +8036,20 @@ function syncEntityViews(alpha) {
       lf.flame.visible = lit;
       if (lit) lf.flame.scale.setScalar(0.9 + Math.sin(tSec * 12 + lf.idx) * 0.14);
     }
+  }
+  for (let i = 0; i < bubbleMeshes.length; i++) {
+    const b = bubbleMeshes[i];
+    const ready = (sim.bubbleCd[b.idx] || 0) === 0;
+    b.m.visible = ready;
+    if (ready) {
+      b.m.position.y = b.bb.y + Math.sin(tSec * 2.8 + b.idx * 1.7) * 0.18;
+      b.m.scale.setScalar(0.92 + Math.sin(tSec * 4.2 + b.idx) * 0.08);
+    }
+  }
+  steamTileMat.opacity = sim.steamActive ? (0.55 + Math.sin(tSec * 14) * 0.25) : 0.18;
+  if (portalCoreMesh) {
+    portalCoreMesh.rotation.z = tSec * 1.4;
+    portalCoreMat.opacity = sim.portalOpen ? (0.72 + Math.sin(tSec * 5) * 0.15) : 0.25;
   }
 }
 
@@ -7696,6 +8250,14 @@ function finishReplay() {
     rep.status = 'colonnade replay ' + (ok ? 'PASS' : 'FAIL');
     finished('M3 Colonnade encounter finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
   }
+  if (rep.kind === 'temple') {
+    const pre = M4.pre;
+    const same = h === pre.hash;
+    const ok = pre.pass && same && !sim.nan;
+    M4.temple = Object.assign({}, pre, { same, browserPass: ok, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, calls: M.calls, tris: M.tris });
+    rep.status = 'temple replay ' + (ok ? 'PASS' : 'FAIL');
+    finished('M4 Ruined Temple playthrough finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
+  }
   const ok = h === rep.recHash && !sim.nan && sim.respawns === 0 && rep.maxInt <= 50;
   CHK.replay = { kind: 'recorded', pass: ok, same: h === rep.recHash, nan: sim.nan, kill: sim.respawns, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.data.length };
   rep.status = 'replay ' + (ok ? 'PASS' : 'FAIL');
@@ -7727,6 +8289,12 @@ function startColonnadeReplay() {
   setWorld('colonnade');
   rep.kind = 'colonnade'; rep.data = M3.pre.rec; rep.recHash = M3.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'colonnade replay running'; closeOverlay();
 }
+function startTempleReplay() {
+  stopReplayModes();
+  M4.pre = Sim.runTempleBot();
+  setWorld('temple');
+  rep.kind = 'temple'; rep.data = M4.pre.rec; rep.recHash = M4.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'temple replay running'; closeOverlay();
+}
 function startArenaPerf() {
   stopReplayModes(); setWorld('arena'); floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0);
   rep.arenaStress = true; M2.perf = { t0: now(), done: false, sum: 0, n: 0, worst: 0, floorFrames: 0, fps: 0, pass: false }; M.rn = 0; closeOverlay();
@@ -7734,6 +8302,7 @@ function startArenaPerf() {
 function restartCourse() { stopReplayModes(); setWorld('course'); M1.lastClip = 0; closeOverlay(); }
 function restartArena() { stopReplayModes(); setWorld('arena'); closeOverlay(); }
 function restartColonnade() { stopReplayModes(); setWorld('colonnade'); closeOverlay(); }
+function restartTemple() { stopReplayModes(); setWorld('temple'); closeOverlay(); }
 function measureReach() {
   toast('Measuring the jump arc. This takes a few seconds.');
   setTimeout(() => { const t0 = now(); M1.reach = Sim.measure(); M1.reach.ms = Math.round(now() - t0); renderOverlay(true); toast('Measured in ' + M1.reach.ms + ' ms: ' + (M1.reach.pass ? 'PASS' : 'FAIL') + '.'); }, 60);
@@ -7744,8 +8313,10 @@ function startCoursePerf() {
 }
 
 // HUD state cache (DOM writes only when changed)
-const HUD_CACHE = { hpPct: -1 };
+const HUD_CACHE = { hpPct: -1, breathVis: false, breathSec: -1, breathOff: -1, breathLow: false, vigOp: -1, uw: false, lastBeat: 0 };
 const _projV = new THREE.Vector3();
+const _zoneRim = new THREE.Vector3();
+const _zoneFog = new THREE.Vector3();
 
 function updateHud() {
   const pct = Math.round((sim.hp / sim.maxHp) * 200) / 200; // 0.5% steps
@@ -7753,6 +8324,25 @@ function updateHud() {
     HUD_CACHE.hpPct = pct;
     $('#hp i').style.transform = `scaleX(${clamp(pct, 0, 1)})`;
   }
+  // Breath ring + low-breath dark teal vignette (last 5 s) + underwater audio filter
+  const showBreath = sim.submerged || sim.breath < Sim.T.breathMax - 0.05;
+  if (showBreath !== HUD_CACHE.breathVis) {
+    HUD_CACHE.breathVis = showBreath;
+    $('#breath').style.display = showBreath ? 'flex' : 'none';
+  }
+  if (showBreath) {
+    const sec = Math.ceil(sim.breath);
+    if (sec !== HUD_CACHE.breathSec) { HUD_CACHE.breathSec = sec; $('#breathNum').textContent = String(sec); }
+    const off = Math.round(119.38 * (1 - clamp(sim.breath / Sim.T.breathMax, 0, 1)) * 2) / 2;
+    if (off !== HUD_CACHE.breathOff) { HUD_CACHE.breathOff = off; $('#breath circle.fg').setAttribute('stroke-dashoffset', String(off)); }
+    const low = sim.breath <= 5;
+    if (low !== HUD_CACHE.breathLow) { HUD_CACHE.breathLow = low; $('#breath').classList.toggle('low', low); }
+  }
+  const vig = (sim.submerged && sim.breath <= 5) ? Math.round((1 - sim.breath / 5) * 20) / 100 : 0;
+  if (vig !== HUD_CACHE.vigOp) { HUD_CACHE.vigOp = vig; $('#vig').style.opacity = String(vig); }
+  if (sim.submerged !== HUD_CACHE.uw) { HUD_CACHE.uw = sim.submerged; audio.setUnderwater(sim.submerged); }
+  if (sim.submerged && sim.breath <= 5 && now() - HUD_CACHE.lastBeat > 750) { HUD_CACHE.lastBeat = now(); audio.playHeartbeat(); }
+
   const lm = $('#lock');
   let targetPos = null;
   if (sim.lock) {
@@ -7773,12 +8363,25 @@ function updateHud() {
 }
 
 function renderFrame(alpha, dt) {
-  const s = sim;
+  const s = sim, tSec = now() * 0.001;
+  waterMat.uniforms.uTime.value = tSec;
+  lavaVolMat.uniforms.uTime.value = tSec;
+
+  // Smooth per-zone rim & fog color transition when inside the Ruined Temple
+  if (s.w.zones && s.w.zones[s.zone] && !s.portalOpen) {
+    const zd = s.w.zones[s.zone], zf = Math.min(1, dt * 0.003);
+    const rc = hexRGB(zd.rim), fc = hexRGB(zd.fog);
+    _zoneRim.set(rc[0], rc[1], rc[2]); _zoneFog.set(fc[0], fc[1], fc[2]);
+    U.uRim.value.lerp(_zoneRim, zf);
+    U.uFogCol.value.lerp(_zoneFog, zf);
+  }
+
   storm.position.set(lerp(s.px, s.x, alpha), lerp(s.py, s.y, alpha), lerp(s.pz, s.z, alpha));
   storm.rotation.y = s.pyaw + Sim.wrapPi(s.yaw - s.pyaw) * alpha;
   animateStorm(dt / 1000);
   blob.position.x = storm.position.x; blob.position.z = storm.position.z;
-  const hs = clamp(1 - Math.max(0, storm.position.y) * 0.18, 0.35, 1); blob.scale.set(hs, 1, hs);
+  blob.visible = !s.inWater;
+  const hs = clamp(1 - Math.max(0, storm.position.y - s.safeY) * 0.18, 0.35, 1); blob.scale.set(hs, 1, hs);
 
   camera.position.set(lerp(s.pcx, s.cx, alpha) + s.shakeX, lerp(s.pcy, s.cy, alpha) + s.shakeY, lerp(s.pcz, s.cz, alpha));
   camera.lookAt(lerp(s.ptx, s.tx, alpha) + s.shakeX * 0.4, lerp(s.pty, s.ty, alpha) + s.shakeY * 0.4, lerp(s.ptz, s.tz, alpha));
@@ -7948,6 +8551,8 @@ function touchTicks() {
 
 function checkRows() {
   const R = [];
+  const m4t = M4.temple;
+  R.push(['m4temple', 'M4 Ruined Temple bot', m4t ? (m4t.browserPass ? 'PASS' : 'FAIL') : 'PENDING', m4t ? `lanterns ${m4t.lanternsReached}/5, swim1 spare ${m4t.swim1Spare}s, swim2 spare ${m4t.swim2Spare}s, bubbles ${m4t.bubblesGot}/2, rats ${m4t.ratsTotal}, soldiers ${m4t.soldiersTotal}, same ${m4t.same}, ${m4t.calls} draws, ${m4t.tris} tris` : '']);
   const m3e = M3.encounter;
   R.push(['m3enc', 'M3 Colonnade encounter', m3e ? (m3e.browserPass ? 'PASS' : 'FAIL') : 'PENDING', m3e ? `rat tele ${m3e.ratTelegraph}f, soldier tele/rec ${m3e.soldierTelegraph}/${m3e.soldierRecover}f, invuln ${m3e.invulnObserved}f, stun ${m3e.heavyStunObserved}f, rats cleared ${m3e.ratsKilledByNeedle}/3, boulder stagger ${m3e.soldierStaggeredByBoulder}, persist ${m3e.persistAfterRespawnOk}, same ${m3e.same}, ${m3e.calls} draws, ${m3e.tris} tris` : '']);
   const mc = M2.combat;
@@ -8018,7 +8623,9 @@ function renderOverlay(force) {
     const au = CHK.audio; reportText = buildReport();
     body = `<div class="scroll">
 <p class="intro"><b>Worlds.</b> Switch between active milestone testbeds.</p>
-<div class="row wrap"><button data-act="colonnade">M3 Colonnade</button><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
+<div class="row wrap"><button data-act="temple">M4 Ruined Temple</button><button data-act="colonnade">M3 Colonnade</button><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
+<div class="step">${badge('m4temple')} <b>M4-1 &middot; Ruined Temple playthrough</b><p>Traverses all 8 zones from Gate Approach to Mech Hall entrance, lights all 5 proximity lanterns, verifies 40 m and 72 m swims with 2 air bubbles, hazards, and zone streaming budgets.</p>
+<div class="row wrap"><button data-act="m4temple">Run M4 replay</button></div>${detail('m4temple')}</div>
 <div class="step">${badge('m3enc')} <b>M3-1 &middot; Colonnade encounter replay</b><p>Fights 2 Zombie Foot-Soldiers and 3 Plague Rats end to end. Checks exact telegraph frames (18f rat crouch, 30f soldier raise, 24f recover), Earth Needle rat clear, Earth Boulder soldier stagger, and defeated persistence after respawn.</p>
 <div class="row wrap"><button data-act="m3enc">Run M3 replay</button></div>${detail('m3enc')}</div>
 <div class="step">${badge('m2combat')} <b>M2-1 &middot; Combat feel replay</b><p>Verifies exact frame data for all 5 attacks, lock-on acquire/cycle/release, Earth Needle tap latency, Earth Boulder wall break and heavy stagger.</p>
@@ -8034,12 +8641,13 @@ function renderOverlay(force) {
   } else if (ovTab === 'stats') {
     let ow = []; owners.forEach(o => ow.push(o.kind + (o.kind === 'btn' ? ':' + BTN[o.btn].id : '')));
     const pc = vfx.counts();
+    const zName = sim.w.zones && sim.w.zones[sim.zone] ? sim.w.zones[sim.zone].name : '-';
     body = `<pre>build ${BUILD}  Three r${THREE.REVISION}
 fps ${f1(M.fps)}  interval ${f1(M.avg)} ms  max ${f1(M.max)}
 sim ${f1(M.simMs)} ms  render cpu ${f1(M.renderMs)} ms
 draws ${M.calls}  tris ${M.tris}
 ladder ${ladderStep + 1} (x${LADDER[ladderStep]})${floorMode ? '  FLOOR' : ''}
-world ${sim.world}  step ${sim.step}  hp ${sim.hp}/${sim.maxHp}
+world ${sim.world}  zone ${sim.zone}:${zName}  hp ${sim.hp}/${sim.maxHp}  breath ${f1(sim.breath)}s
 clip ${ANIM.clip}  atk ${sim.atkKind || '-'}#${sim.atkFrame}  hitstop ${sim.hitstop}
 lock ${sim.lock ? '#' + sim.lockId : 'off'}  needles ${sim.needles}  boulders ${sim.boulders}
 particles emb:${pc.embers} spk:${pc.sparks} ear:${pc.earth} dsh:${pc.dash} dis:${pc.dissolve} dec:${pc.decals}
@@ -8080,6 +8688,8 @@ ov.addEventListener('pointerup', (e) => {
   if (b.dataset.reset) { const k = b.dataset.reset; PALNOW[k] = PALDEF[k]; PALAPPLY[k](PALDEF[k]); palSave(); renderOverlay(true); return; }
   const a = b.dataset.act;
   if (a === 'close') { closeOverlay(); return; }
+  else if (a === 'temple') restartTemple();
+  else if (a === 'm4temple') startTempleReplay();
   else if (a === 'colonnade') restartColonnade();
   else if (a === 'm3enc') startColonnadeReplay();
   else if (a === 'arena') restartArena();
@@ -8168,6 +8778,10 @@ function updateInfo(t) {
   } else if (started && sim.world === 'colonnade') {
     const alive = sim.entities.filter(e => e.alive).length;
     h = `Colonnade &middot; enemies ${alive}/${sim.entities.length} &middot; hp ${sim.hp} &middot; lantern ${sim.lanternLit[0] ? 'lit' : 'unlit'}`;
+  } else if (started && sim.world === 'temple') {
+    const zName = sim.w.zones && sim.w.zones[sim.zone] ? sim.w.zones[sim.zone].name : 'Temple';
+    const lit = sim.lanternLit.filter(Boolean).length;
+    h = `${zName} &middot; lanterns ${lit}/${sim.w.cps.length} &middot; hp ${sim.hp}`;
   }
   if (h !== infoLast) { infoLast = h; el.innerHTML = h; el.style.display = h ? 'block' : 'none'; }
 }
@@ -8249,8 +8863,8 @@ function boot() {
 }
 
 window.__NS = {
-  Sim, Models, VFX, AudioEng, M1, M2, M3, TINTS, vfx, audio,
-  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf, startColonnadeReplay,
+  Sim, Models, VFX, AudioEng, M1, M2, M3, M4, TINTS, vfx, audio,
+  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf, startColonnadeReplay, startTempleReplay, restartTemple,
   measureReach, courseRec, runCopyCheck, ANIM, openOverlay, closeOverlay, doCopy, buildReport,
   sim, CHK, TOUCH, M, owners, get started() { return started; }, P, startRenderTest, startBot, rep, ROLE_FLAGS, BTN, btnPos
 };

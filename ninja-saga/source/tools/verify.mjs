@@ -98,8 +98,18 @@ try {
 
   // M4 Gate (if target >= M4)
   if (['M4', 'M5'].includes(target)) {
-    const m4 = await ev('(() => { const r = window.__NS.Sim.runTempleBot(); window.__NS.setWorld("temple"); return { pass: r.pass, lanterns: r.lanternsReached, swim1Spare: r.swim1Spare, swim2Spare: r.swim2Spare, nan: r.nan, same: r.same, steps: r.steps, calls: window.__NS.M.calls, tris: window.__NS.M.tris, cyanFlags: window.__NS.ROLE_FLAGS.length }; })()');
-    assert('M4 Ruined Temple bot & budgets', m4.pass && m4.same && !m4.nan && m4.calls <= 120 && m4.tris <= 100000 && m4.cyanFlags === 0, JSON.stringify(m4));
+    const m4Bot = await ev('(() => { const r = window.__NS.Sim.runTempleBot(); return { pass: r.pass, lanterns: r.lanternsReached, rats: r.ratsTotal, soldiers: r.soldiersTotal, swim1Spare: r.swim1Spare, swim2Spare: r.swim2Spare, bubbles: r.bubblesGot, nan: r.nan, same: r.same, steps: r.steps }; })()');
+    await ev('window.__NS.setWorld("temple")');
+    let maxCalls = 0, maxTris = 0;
+    for (let z = 0; z < 8; z++) {
+      await ev(`(() => { const s = window.__NS.sim; const zd = s.w.zones[${z}]; s.zone = ${z}; s.x = s.px = (zd.x0 + zd.x1) * 0.5; s.y = s.py = ${z < 3 ? -8 : (z === 3 ? -18 : -20)}; window.__NS.Sim.snapCam(s); })()`);
+      await sleep(180);
+      const m = await ev('({ calls: window.__NS.M.calls, tris: window.__NS.M.tris })');
+      maxCalls = Math.max(maxCalls, m.calls); maxTris = Math.max(maxTris, m.tris);
+    }
+    const cyan = await ev('window.__NS.ROLE_FLAGS.length');
+    const m4 = Object.assign({}, m4Bot, { maxCalls, maxTris, cyanFlags: cyan });
+    assert('M4 Ruined Temple bot & 8-zone budgets', m4.pass && m4.same && !m4.nan && m4.maxCalls <= 120 && m4.maxTris <= 100000 && m4.cyanFlags === 0, JSON.stringify(m4));
   }
 
   // M5 Gate (if target === M5)

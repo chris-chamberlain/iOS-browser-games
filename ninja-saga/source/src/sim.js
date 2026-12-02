@@ -63,6 +63,7 @@ const Sim = (function () {
       bubbles: def.bubbles || [],
       zones: def.zones || null,
       spawn: def.spawn || { x: 0, y: 0, z: 0, yaw: Math.PI / 2 },
+      killY: def.killY === undefined ? T.killY : def.killY,
       finishX: def.finishX === undefined ? 1e9 : def.finishX,
       portal: def.portal || null,
       grid: new Map(), stamp: 0
@@ -426,9 +427,15 @@ const Sim = (function () {
     }
   }
 
+  function isArenaHere(s, w) {
+    if (!w) return false;
+    if (w.isArena) return true;
+    return !!(w.zones && w.zones[s.zone] && w.zones[s.zone].isArena);
+  }
+
   function camCollide(s, w) {
     const d = camDir(s);
-    const want = T.camDist * (w.isArena || s.inWater ? T.camArenaMul : 1);
+    const want = T.camDist * (isArenaHere(s, w) || s.inWater ? T.camArenaMul : 1);
     const o = [s.tx, s.ty, s.tz], ex = o[0] + d[0] * want, ey = o[1] + d[1] * want, ez = o[2] + d[2] * want;
     let hit = want;
     query(w, Math.min(o[0], ex) - 0.4, Math.max(o[0], ex) + 0.4, Math.min(o[1], ey) - 0.4, Math.max(o[1], ey) + 0.4, Math.min(o[2], ez) - 0.4, Math.max(o[2], ez) + 0.4, _q2);
@@ -451,7 +458,7 @@ const Sim = (function () {
 
   /* ---------- state ---------- */
   function snapCam(s) {
-    const mult = (s.w && s.w.isArena) ? T.camArenaMul : 1;
+    const mult = isArenaHere(s, s.w) ? T.camArenaMul : 1;
     s.tx = s.x; s.ty = s.y + 1.2; s.tz = s.z; s.tvx = s.tvy = s.tvz = 0; s.lx = s.lz = 0;
     s.arm = T.camDist * mult;
     updateCamPos(s);
@@ -462,8 +469,11 @@ const Sim = (function () {
     if (worldName) s.world = worldName;
     if (!s.world) s.world = 'field';
     s.w = getWorld(s.world);
-    // restore any broken boxes on world reset
-    for (let i = 0; i < s.w.boxes.length; i++) s.w.boxes[i].broken = false;
+    // restore any broken/sealed boxes on world reset
+    for (let i = 0; i < s.w.boxes.length; i++) {
+      const b = s.w.boxes[i];
+      b.broken = b.tag === 'seal'; // arena bridge seals start open until triggered; portal seal handled below
+    }
 
     const sp = s.w.spawn;
     s.step = 0;
@@ -473,11 +483,13 @@ const Sim = (function () {
     s.yaw = sp.yaw; s.pyaw = s.yaw;
     s.safeX = sp.x; s.safeY = sp.y; s.safeZ = sp.z;
 
-    // movement
+    // movement & swimming
     s.grounded = true; s.coyote = T.coyote; s.jbuf = 0; s.airJumps = 1; s.holdOK = false;
     s.dash = 0; s.dashUsed = false; s.ddx = 0; s.ddz = 0;
     s.wallRun = 0; s.wallRunUsed = false; s.wnx = 0; s.wnz = 0; s.wcStep = -99; s.wallHit = false; s.lockH = 0;
-    s.inWater = false; s.breath = T.breathMax;
+    s.inWater = false; s.submerged = false; s.waterTop = -999; s.breath = T.breathMax; s.waterLeap = 0;
+    s.lavaDotAcc = 0; s.breathDmgAcc = 0; s.inHazard = false; s.zone = 0;
+    s.bubbleCd = s.w.bubbles.map(() => 0);
 
     // health & combat
     s.hp = T.stormMaxHp; s.maxHp = T.stormMaxHp;
@@ -490,9 +502,13 @@ const Sim = (function () {
     s.projs = [];
     s.nextProjId = 1;
 
-    // lock-on
+    // lock-on & portal/boss state
     s.lock = false; s.lockId = 0; s.lockDown = false; s.lockHold = 0; s.lockWasLocked = false; s.lockCycles = 0;
     s.prevBits = 0;
+    s.rivalStarted = false; s.rivalDefeated = false;
+    s.mechStarted = false; s.mechDefeated = false;
+    s.portalOpen = false; s.portalTimer = 0; s.portalCleared = false;
+    s.fallingRocks = []; s.steamActive = false; s.steamTimer = 0; s.coreBeam = null;
 
     // entities & events
     s.entities = makeEntities(s.w.entities);
@@ -505,7 +521,7 @@ const Sim = (function () {
     s.gapDone = s.w.gaps.map(() => 0); s.gapNear = s.w.gaps.map(() => false); s.finishStep = 0;
     s.evJump = -99; s.evDJump = -99; s.evDash = -99; s.evAirDash = -99; s.evLand = -99;
     s.evKick = -99; s.evWallRun = -99; s.evCastNeedle = -99; s.evCastBoulder = -99;
-    s.evHitLight = -99; s.evHitHeavy = -99; s.landV = 0;
+    s.evHitLight = -99; s.evHitHeavy = -99; s.evSwimStroke = -99; s.landV = 0;
     s.nan = false; s.camMin = 1e9; s.camClip = 0; s.armMin = 1e9; s.armRate = 0; s.maxApex = 0; s.wallRunSteps = 0;
     s.yawOff = 0; s.pitch = T.camPitchBase; s.idle = 0;
     s.shakeAmp = 0; s.shakeT = 0; s.shakeX = 0; s.shakeY = 0;
@@ -518,15 +534,19 @@ const Sim = (function () {
   function respawn(s) {
     const w = s.w, c = s.cp > 0 ? w.cps[s.cp - 1] : w.spawn;
     s.x = c.x; s.y = c.y; s.z = c.z; s.px = s.x; s.py = s.y; s.pz = s.z;
+    s.safeX = c.x; s.safeY = c.y; s.safeZ = c.z;
     s.vx = s.vy = s.vz = 0; s.grounded = true; s.dash = 0; s.wallRun = 0; s.wallRunUsed = false;
     s.airJumps = 1; s.dashUsed = false; s.coyote = T.coyote; s.jbuf = 0; s.lockH = 0;
     s.atk = 0; s.atkKind = null; s.atkFrame = 0; s.atkBuf = 0; s.hitstop = 0; s.stun = 0; s.invuln = 0;
     s.needleCast = 0; s.boulderCharging = false; s.boulderCharge = 0; s.boulderQueued = false; s.boulderPos = null;
-    s.projs.length = 0; s.lock = false; s.lockId = 0;
-    s.hp = s.maxHp; s.breath = T.breathMax; s.inWater = false;
+    s.projs.length = 0; s.fallingRocks.length = 0; s.steamActive = false; s.coreBeam = null;
+    s.lock = false; s.lockId = 0;
+    s.hp = s.maxHp; s.breath = T.breathMax; s.inWater = false; s.submerged = false; s.waterLeap = 0;
+    s.lavaDotAcc = 0; s.breathDmgAcc = 0;
+    for (let i = 0; i < s.bubbleCd.length; i++) s.bubbleCd[i] = 0;
     s.yaw = s.pyaw = c.yaw === undefined ? Math.PI / 2 : c.yaw;
     s.gapNear = w.gaps.map(() => false);
-    // Defeated regular enemies STAY defeated! Living regular enemies return to guard spots so they don't spawn-camp.
+    // Defeated regular enemies STAY defeated! Living regular enemies return to guard spots.
     for (let i = 0; i < s.entities.length; i++) {
       const e = s.entities[i];
       if (!e.alive) continue;
@@ -1023,7 +1043,7 @@ const Sim = (function () {
       }
 
       // Dash (can cancel recovery or neutral; aims at locked target if no stick)
-      if ((pressed & B.DSH) && s.dash === 0 && (s.grounded || !s.dashUsed) && !s.boulderCharging) {
+      if ((pressed & B.DSH) && !s.inWater && s.dash === 0 && (s.grounded || !s.dashUsed) && !s.boulderCharging) {
         s.dash = T.dashSteps; s.dashUsed = !s.grounded; s.dashes++; s.wallRun = 0;
         s.atkKind = null; s.atk = 0; s.atkFrame = 0;
         const tgt = getEntity(s, s.lockId);
@@ -1045,7 +1065,7 @@ const Sim = (function () {
       }
 
       // Melee attack start & combo chain
-      if (s.atkBuf > 0 && !s.boulderCharging && s.wallRun === 0) {
+      if (s.atkBuf > 0 && !s.inWater && !s.boulderCharging && s.wallRun === 0) {
         if (!s.atkKind) {
           if (s.dash > 0) { startAttack(s, 'dash_strike', ix, iz, mag); s.dash = 0; }
           else if (!s.grounded) startAttack(s, 'air_strike', ix, iz, mag);
@@ -1059,8 +1079,8 @@ const Sim = (function () {
       }
       if (s.atkBuf > 0) s.atkBuf--;
 
-      // Jump with buffer and coyote time
-      if (s.jbuf > 0 && !s.boulderCharging) {
+      // Jump with buffer and coyote time (handled by swim block while inWater)
+      if (s.jbuf > 0 && !s.inWater && !s.boulderCharging) {
         if (s.wallRun > 0) {
           s.vx = s.wnx * T.kickOut + s.wtx * 3; s.vz = s.wnz * T.kickOut + s.wtz * 3; s.vy = T.kickUp;
           s.wallRun = 0; s.wallRunUsed = true; s.lockH = T.kickLock; s.jbuf = 0; s.kicks++; s.evKick = s.step; s.holdOK = false;
@@ -1120,49 +1140,74 @@ const Sim = (function () {
         }
       }
 
-      // Horizontal velocity
-      if (s.stun > 0) {
-        s.stun--;
-        s.vx *= Math.max(0, 1 - 6 * STEP); s.vz *= Math.max(0, 1 - 6 * STEP);
-      } else if (s.dash > 0) {
-        s.vx = s.ddx * T.dashSpeed; s.vz = s.ddz * T.dashSpeed; s.dash--;
-        if (s.dash === 0) { s.vx = s.ddx * T.runSpeed; s.vz = s.ddz * T.runSpeed; }
-      } else if (s.wallRun > 0) {
-        s.vx = s.wtx * T.wallSpeed - s.wnx * T.wallStick; s.vz = s.wtz * T.wallSpeed - s.wnz * T.wallStick;
-        s.yaw = Math.atan2(s.wtx, s.wtz); s.wallRun--; s.wallRunSteps++;
-        if (s.wallRun === 0) s.wallRunUsed = true;
-      } else if (s.boulderCharging) {
-        s.vx *= 0.7; s.vz *= 0.7;
-        const tgt = getEntity(s, s.lockId);
-        if (tgt && tgt.alive) s.yaw = Math.atan2(tgt.x - s.x, tgt.z - s.z);
-        else if (mag > 0.1) s.yaw = Math.atan2(ix, iz);
-      } else if (atkLocksHoriz) {
-        s.vx = atkStepVx; s.vz = atkStepVz;
-      } else if (s.lockH > 0) {
-        s.lockH--;
-      } else {
-        const a = (s.grounded ? T.accelG : T.accelA) * STEP;
-        const tx = mx * mag / ml * T.runSpeed, tz = mz * mag / ml * T.runSpeed;
-        const ex = tx - s.vx, ez = tz - s.vz, el = Math.hypot(ex, ez);
-        if (el <= a) { s.vx = tx; s.vz = tz; } else { s.vx += ex / el * a; s.vz += ez / el * a; }
-        const lt = getEntity(s, s.lockId);
-        if (lt && lt.alive) {
-          const wantYaw = Math.atan2(lt.x - s.x, lt.z - s.z);
-          s.yaw = wrapPi(s.yaw + wrapPi(wantYaw - s.yaw) * Math.min(1, 18 * STEP));
-        } else if (mag > 0.1) {
-          s.yaw = wrapPi(s.yaw + wrapPi(Math.atan2(mx, mz) - s.yaw) * Math.min(1, 15 * STEP));
-        }
-      }
-
-      // Vertical velocity (Verlet)
+      // Velocity (swim path-plane mode when inWater, normal platforming otherwise)
       let dy;
-      if (s.wallRun > 0) { s.vy = -T.wallSink; dy = s.vy * STEP; }
-      else if (s.dash > 0 && !s.grounded) { s.vy = 0; dy = 0; }
-      else if (!s.grounded) {
-        let g = T.gravity; if (s.holdOK && (bits & B.JMP) && s.vy > 0) g *= T.holdMul;
-        const vy0 = s.vy; s.vy -= g * STEP; if (s.vy < -T.terminal) s.vy = -T.terminal;
-        dy = vy0 * STEP - 0.5 * g * STEP * STEP;
-      } else dy = s.vy * STEP;
+      if (s.inWater) {
+        s.grounded = false; s.wallRun = 0; s.dash = 0; s.airJumps = 1; s.dashUsed = false;
+        const swSpd = T.swimSpeed;
+        const targetVx = clamp(snap.sx || 0, -1, 1) * swSpd;
+        const targetVy = clamp(snap.sy || 0, -1, 1) * swSpd;
+        s.vx += (targetVx - s.vx) * Math.min(1, 10 * STEP);
+        s.vy += (targetVy - s.vy) * Math.min(1, 10 * STEP);
+        s.vz += (-s.z * 1.5 - s.vz) * Math.min(1, 4 * STEP);
+        if (s.jbuf > 0) {
+          s.jbuf = 0;
+          if (s.y + 1.15 >= s.waterTop) {
+            // Leap out of water surface onto nearby ledge
+            s.vy = 11.2; s.vx = clamp(snap.sx || 0, -1, 1) * 5.2;
+            s.inWater = false; s.submerged = false; s.waterLeap = 20; s.evJump = s.step; s.jumps++;
+          } else {
+            s.vy = Math.max(s.vy, 5.2); s.evSwimStroke = s.step;
+          }
+        }
+        if (Math.abs(s.vx) > 0.25) s.yaw = wrapPi(s.yaw + wrapPi(Math.atan2(s.vx, 0) - s.yaw) * Math.min(1, 10 * STEP));
+        dy = s.vy * STEP;
+        // Clamp softly at water surface unless leaping out
+        if (s.inWater && s.y + dy + 1.05 > s.waterTop && s.vy > 0) { dy = Math.max(0, s.waterTop - 1.05 - s.y); s.vy = 0; }
+      } else {
+        // Horizontal velocity
+        if (s.stun > 0) {
+          s.stun--;
+          s.vx *= Math.max(0, 1 - 6 * STEP); s.vz *= Math.max(0, 1 - 6 * STEP);
+        } else if (s.dash > 0) {
+          s.vx = s.ddx * T.dashSpeed; s.vz = s.ddz * T.dashSpeed; s.dash--;
+          if (s.dash === 0) { s.vx = s.ddx * T.runSpeed; s.vz = s.ddz * T.runSpeed; }
+        } else if (s.wallRun > 0) {
+          s.vx = s.wtx * T.wallSpeed - s.wnx * T.wallStick; s.vz = s.wtz * T.wallSpeed - s.wnz * T.wallStick;
+          s.yaw = Math.atan2(s.wtx, s.wtz); s.wallRun--; s.wallRunSteps++;
+          if (s.wallRun === 0) s.wallRunUsed = true;
+        } else if (s.boulderCharging) {
+          s.vx *= 0.7; s.vz *= 0.7;
+          const tgt = getEntity(s, s.lockId);
+          if (tgt && tgt.alive) s.yaw = Math.atan2(tgt.x - s.x, tgt.z - s.z);
+          else if (mag > 0.1) s.yaw = Math.atan2(ix, iz);
+        } else if (atkLocksHoriz) {
+          s.vx = atkStepVx; s.vz = atkStepVz;
+        } else if (s.lockH > 0) {
+          s.lockH--;
+        } else {
+          const a = (s.grounded ? T.accelG : T.accelA) * STEP;
+          const tx = mx * mag / ml * T.runSpeed, tz = mz * mag / ml * T.runSpeed;
+          const ex = tx - s.vx, ez = tz - s.vz, el = Math.hypot(ex, ez);
+          if (el <= a) { s.vx = tx; s.vz = tz; } else { s.vx += ex / el * a; s.vz += ez / el * a; }
+          const lt = getEntity(s, s.lockId);
+          if (lt && lt.alive) {
+            const wantYaw = Math.atan2(lt.x - s.x, lt.z - s.z);
+            s.yaw = wrapPi(s.yaw + wrapPi(wantYaw - s.yaw) * Math.min(1, 18 * STEP));
+          } else if (mag > 0.1) {
+            s.yaw = wrapPi(s.yaw + wrapPi(Math.atan2(mx, mz) - s.yaw) * Math.min(1, 15 * STEP));
+          }
+        }
+
+        // Vertical velocity (Verlet)
+        if (s.wallRun > 0) { s.vy = -T.wallSink; dy = s.vy * STEP; }
+        else if (s.dash > 0 && !s.grounded) { s.vy = 0; dy = 0; }
+        else if (!s.grounded) {
+          let g = T.gravity; if (s.holdOK && (bits & B.JMP) && s.vy > 0) g *= T.holdMul;
+          const vy0 = s.vy; s.vy -= g * STEP; if (s.vy < -T.terminal) s.vy = -T.terminal;
+          dy = vy0 * STEP - 0.5 * g * STEP * STEP;
+        } else dy = s.vy * STEP;
+      }
 
       collideMove(s, w, s.vx * STEP, dy, s.vz * STEP);
 
@@ -1176,11 +1221,82 @@ const Sim = (function () {
         }
         if (s.vy < 0) s.vy = 0;
         s.coyote = T.coyote; s.airJumps = 1; s.dashUsed = false; s.wallRunUsed = false; s.holdOK = false;
-        s.safeX = s.x; s.safeY = s.y; s.safeZ = s.z;
+        if (!s.inHazard && !s.inWater) { s.safeX = s.x; s.safeY = s.y; s.safeZ = s.z; }
       } else if (s.coyote > 0) s.coyote--;
       if (s.wallHit && !s.grounded) { s.dashUsed = false; s.wcStep = s.step; }
       if (s.y > s.maxApex) s.maxApex = s.y;
-      if (s.y < T.killY) respawn(s);
+      if (s.y < w.killY) respawn(s);
+
+      // Volumes & Hazards (water, breath timer, bubbles, shallow/deep lava, spikes)
+      if (s.waterLeap > 0) s.waterLeap--;
+      const wasInWater = s.inWater;
+      s.inWater = false; s.submerged = false; s.inHazard = false;
+      let hitShallowLava = false, hitDeepLava = false, hitSpike = false, waterVol = null;
+      for (let i = 0; i < w.volumes.length; i++) {
+        const v = w.volumes[i];
+        if (s.x + T.radius < v.x0 || s.x - T.radius > v.x1 || s.z + T.radius < v.z0 || s.z - T.radius > v.z1) continue;
+        if (v.kind === 'water') {
+          if (!(s.waterLeap > 0 && s.vy > 0) && s.y + 0.75 >= v.y0 && s.y + 0.75 <= v.y1) {
+            s.inWater = true; s.waterTop = v.y1; waterVol = v;
+            if (s.y + 1.45 <= v.y1) s.submerged = true;
+          }
+        } else if (s.y + T.height >= v.y0 && s.y <= v.y1) {
+          if (v.kind === 'lava_deep') hitDeepLava = true;
+          else if (v.kind === 'lava_shallow') { hitShallowLava = true; s.inHazard = true; }
+          else if (v.kind === 'spike') { hitSpike = true; s.inHazard = true; }
+        }
+      }
+      if (!wasInWater && s.inWater && waterVol) {
+        emit(s, { type: 'splash', x: s.x, y: waterVol.y1, z: s.z });
+      }
+      if (s.submerged) {
+        s.breath = Math.max(0, s.breath - STEP);
+        if (s.breath <= 0) {
+          s.breathDmgAcc += T.breathDps * STEP;
+          if (s.breathDmgAcc >= 1) {
+            const d = Math.floor(s.breathDmgAcc); s.breathDmgAcc -= d;
+            damageStorm(s, d, false, s.x, s.z, { ignoreInvuln: true, noInvuln: true, noKnockback: true, dot: true });
+          }
+        }
+      } else {
+        s.breath = Math.min(T.breathMax, s.breath + (T.breathMax / T.breathRefillSec) * STEP);
+        s.breathDmgAcc = 0;
+      }
+      for (let i = 0; i < w.bubbles.length; i++) {
+        if (s.bubbleCd[i] > 0) { s.bubbleCd[i]--; continue; }
+        const bb = w.bubbles[i];
+        if (Math.hypot(s.x - bb.x, s.y + 0.85 - bb.y, s.z - bb.z) <= (bb.r || 0.9) + T.radius) {
+          s.breath = Math.min(T.breathMax, s.breath + T.bubbleGain);
+          s.bubbleCd[i] = 720;
+          emit(s, { type: 'bubble', x: bb.x, y: bb.y, z: bb.z, idx: i });
+        }
+      }
+      if (hitDeepLava) {
+        respawn(s);
+      } else if (hitShallowLava) {
+        if (s.invuln === 0) {
+          damageStorm(s, T.lavaHitDmg, false, s.x + (s.x >= s.safeX ? 1 : -1), s.z);
+          s.vy = 9.0; s.grounded = false;
+        } else {
+          s.lavaDotAcc += T.lavaDps * STEP;
+          if (s.lavaDotAcc >= 1) {
+            const d = Math.floor(s.lavaDotAcc); s.lavaDotAcc -= d;
+            damageStorm(s, d, false, s.x, s.z, { ignoreInvuln: true, noInvuln: true, noKnockback: true, dot: true });
+          }
+        }
+      } else { s.lavaDotAcc = 0; }
+      if (hitSpike && s.invuln === 0) {
+        damageStorm(s, T.spikeDmg, false, s.x, s.z, { noKnockback: true });
+        s.x = s.safeX; s.y = s.safeY + 0.25; s.z = s.safeZ;
+        s.vx = 0; s.vy = 5.0; s.vz = 0; s.grounded = false;
+      }
+
+      // Zone tracking
+      if (w.zones) {
+        for (let i = 0; i < w.zones.length; i++) {
+          if (s.x >= w.zones[i].x0 && s.x <= w.zones[i].x1) { s.zone = i; break; }
+        }
+      }
 
       // Checkpoints / proximity lanterns (3 m trigger), gaps and finish
       for (let i = 0; i < w.cps.length; i++) {
@@ -1370,12 +1486,195 @@ const Sim = (function () {
     return { name: 'colonnade', isArena: false, boxes, cps, entities, spawn: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 }, finishX: 58 };
   }
 
+  // M4/M5 Ruined Temple: all 8 zones, 5 proximity lanterns, 14 Plague Rats + 5 Zombie Foot-Soldiers, heightfield, hazards, 40 m & 72 m swims + 2 bubbles
+  function templeDef(withBosses) {
+    const boxes = [], volumes = [], bubbles = [], cps = [], entities = [];
+    const addB = (x0, x1, y0, y1, z0, z1, tag, zone) => boxes.push([x0, x1, y0, y1, z0, z1, tag, zone]);
+
+    const zones = [
+      { name: 'Gate Approach',  x0: -20, x1: 108, isArena: false, rim: '#ff9f1c', fog: '#0f3d40' },
+      { name: 'Rat Courtyard',  x0: 108, x1: 148, isArena: true,  rim: '#ff9f1c', fog: '#12383a' },
+      { name: 'Colonnade',      x0: 148, x1: 218, isArena: false, rim: '#1c7c86', fog: '#0d2e32' },
+      { name: 'Lava Chasm',     x0: 218, x1: 338, isArena: false, rim: '#ff9f1c', fog: '#2b241d' },
+      { name: 'Flooded Crypts', x0: 338, x1: 506, isArena: false, rim: '#1c7c86', fog: '#0a2b30' },
+      { name: 'Rival Arena',    x0: 506, x1: 556, isArena: true,  rim: '#ff9f1c', fog: '#172d32' },
+      { name: 'Mech Hall',      x0: 556, x1: 600, isArena: true,  rim: '#ff9f1c', fog: '#1c1f20' },
+      { name: 'Portal',         x0: 600, x1: 645, isArena: false, rim: '#ff9f1c', fog: '#0f3d40' }
+    ];
+
+    // --- Zone 0: Gate Approach (x: -10..108, y: 0 -> -10) ---
+    addB(-10, 14, -6, 0, -4, 4, 'yard', 0);
+    addB(4, 5.6, 0, 5.5, -4, -2.5, 'pillar', 0);
+    addB(4, 5.6, 0, 5.5, 2.5, 4, 'pillar', 0);
+    addB(4, 5.6, 4.8, 5.8, -4, 4, 'wall', 0);
+    // Safe teal pool 1 under first two jumps (3 m & 4 m)
+    addB(13, 30, -6, -4, -5, 5, 'yard', 0);
+    volumes.push({ kind: 'water', x0: 13, x1: 30, y0: -4, y1: -1.8, z0: -5, z1: 5, zone: 0 });
+    addB(17, 25, -6, -2, -3.5, 3.5, 'plat', 0);
+    addB(29, 40, -8, -4, -3.5, 3.5, 'plat', 0);
+    // Safe teal pool 2 under double-jump (7 m) & dash (10.5 m)
+    addB(39, 69, -11, -9, -5, 5, 'yard', 0);
+    volumes.push({ kind: 'water', x0: 39, x1: 69, y0: -9, y1: -6.2, z0: -5, z1: 5, zone: 0 });
+    addB(47, 57, -10, -6, -3.5, 3.5, 'plat', 0);
+    addB(67.5, 79, -12, -8, -3.5, 3.5, 'plat', 0);
+    // Wall-run lesson: 6 m basalt wall across 9.5 m gap
+    addB(80.5, 86.5, -11, -3, -3.4, -2.4, 'wall', 0);
+    addB(78, 90, -14, -12.5, -4.5, 4.5, 'yard', 0);
+    volumes.push({ kind: 'water', x0: 78, x1: 90, y0: -12.5, y1: -9.5, z0: -4.5, z1: 4.5, zone: 0 });
+    addB(88.5, 98, -14, -9, -3.5, 3.5, 'plat', 0);
+    addB(98, 108, -15, -10, -4, 4, 'plat', 0);
+
+    // --- Zone 1: Rat Courtyard (x: 108..148, y: -10, 40x28 m arena) ---
+    addB(108, 148, -16, -10, -14, 14, 'yard', 1);
+    addB(108, 148, -10, -4, -15, -14, 'wall', 1);
+    addB(108, 148, -10, -4, 14, 15, 'camwall', 1);
+    addB(119, 120.8, -10, -4.5, -7, -5.2, 'pillar', 1);
+    addB(119, 120.8, -10, -4.5, 5.2, 7, 'pillar', 1);
+    addB(133, 134.8, -10, -4.5, -7, -5.2, 'pillar', 1);
+    addB(133, 134.8, -10, -4.5, 5.2, 7, 'pillar', 1);
+    // 3 rats, then 4 rats (7 total)
+    entities.push(
+      { kind: 'rat', x: 119, y: -10, z: -3.2, zone: 1 },
+      { kind: 'rat', x: 121, y: -10, z: 0.4,  zone: 1 },
+      { kind: 'rat', x: 122, y: -10, z: 3.4,  zone: 1 },
+      { kind: 'rat', x: 132, y: -10, z: -3.0, zone: 1 },
+      { kind: 'rat', x: 134, y: -10, z: -0.4, zone: 1 },
+      { kind: 'rat', x: 135, y: -10, z: 2.6,  zone: 1 },
+      { kind: 'rat', x: 137, y: -10, z: 0.2,  zone: 1 }
+    );
+    cps.push({ x: 144, y: -10, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L1 Rat Courtyard', bed: 'interior', zone: 1 });
+
+    // --- Zone 2: Colonnade (x: 148..218, y: -10, 70x14 m, 3 lanes) ---
+    addB(148, 218, -16, -10, -7, 7, 'yard', 2);
+    addB(148, 218, -10, -4, -8, -7, 'wall', 2);
+    addB(148, 218, -10, -4, 7, 8, 'camwall', 2);
+    for (let px = 156; px <= 204; px += 12) {
+      addB(px, px + 1.2, -10, -4, -3.1, -1.9, 'pillar', 2);
+      addB(px, px + 1.2, -10, -4, 1.9, 3.1, 'pillar', 2);
+    }
+    // Cracked wall shortcut in right lane + spike cluster in center lane
+    addB(180, 181.2, -10, -5.5, -6.8, -2.5, 'breakable', 2);
+    volumes.push({ kind: 'spike', x0: 178.5, x1: 181.5, y0: -10, y1: -9.3, z0: -1.4, z1: 1.4, zone: 2 });
+    // 1 lone Foot-Soldier, then 2 Foot-Soldiers + 3 Plague Rats
+    entities.push(
+      { kind: 'soldier', x: 166, y: -10, z: 0,    zone: 2 },
+      { kind: 'rat',     x: 190, y: -10, z: -2.2, zone: 2 },
+      { kind: 'rat',     x: 193, y: -10, z: 1.6,  zone: 2 },
+      { kind: 'rat',     x: 196, y: -10, z: -0.2, zone: 2 },
+      { kind: 'soldier', x: 198, y: -10, z: -0.8, zone: 2 },
+      { kind: 'soldier', x: 204, y: -10, z: 1.0,  zone: 2 }
+    );
+    cps.push({ x: 214, y: -10, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L2 Colonnade', bed: 'outdoor', zone: 2 });
+
+    // --- Zone 3: Lava Chasm (x: 218..338, descending -10 -> -24 in 3 tiers + heightfield) ---
+    // Shallow lava bed under Tier 1
+    addB(218, 258, -21, -19, -7, 7, 'yard', 3);
+    volumes.push({ kind: 'lava_shallow', x0: 218, x1: 258, y0: -19, y1: -17.5, z0: -7, z1: 7, zone: 3 });
+    addB(218, 232, -18, -10, -3.5, 3.5, 'plat', 3);
+    volumes.push({ kind: 'spike', x0: 225, x1: 227, y0: -10, y1: -9.3, z0: -3.2, z1: -0.6, zone: 3 });
+    addB(235.5, 248, -19, -12.5, -3.5, 3.5, 'plat', 3);
+    volumes.push({ kind: 'spike', x0: 241, x1: 243, y0: -12.5, y1: -11.8, z0: 0.6, z1: 3.2, zone: 3 });
+    addB(251.5, 258, -20, -14.5, -4, 4, 'plat', 3);
+    // Heightfield slope (x: 258..278, y: -14.5 -> -22)
+    const hx0 = 258, nx = 40, nz = 16, cell = 0.5, h = new Float32Array((nx + 1) * (nz + 1));
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      const t = i / nx, sm = t * t * (3 - 2 * t);
+      h[j * (nx + 1) + i] = -14.5 - 7.5 * sm;
+    }
+    const hf = { x0: hx0, z0: -4, cell, nx, nz, h, zone: 3 };
+    // Tier 2: 22 m ambush ledge (4 rats + 1 Foot-Soldier) beside spikes & shallow lava rim
+    addB(278, 300, -28, -22, -4.5, 4.5, 'yard', 3);
+    volumes.push({ kind: 'spike', x0: 288, x1: 290, y0: -22, y1: -21.3, z0: 2.2, z1: 4.2, zone: 3 });
+    volumes.push({ kind: 'lava_shallow', x0: 278, x1: 300, y0: -24, y1: -22.2, z0: -7.5, z1: -4.7, zone: 3 });
+    entities.push(
+      { kind: 'rat',     x: 283, y: -22, z: -1.6, zone: 3 },
+      { kind: 'rat',     x: 285, y: -22, z: 1.2,  zone: 3 },
+      { kind: 'rat',     x: 287, y: -22, z: -0.5, zone: 3 },
+      { kind: 'rat',     x: 290, y: -22, z: 0.6,  zone: 3 },
+      { kind: 'soldier', x: 295, y: -22, z: -0.4, zone: 3 }
+    );
+    // Tier 3: Lava run (wall-run + double-jump + air-dash over deep lava)
+    volumes.push({ kind: 'lava_deep', x0: 300, x1: 326.5, y0: -32, y1: -27.5, z0: -8, z1: 8, zone: 3 });
+    addB(301.5, 307.5, -25, -17, -3.4, -2.4, 'wall', 3);
+    addB(309, 316, -28, -23, -3.2, 3.2, 'plat', 3);
+    addB(326.5, 338, -30, -24, -4, 4, 'plat', 3);
+    cps.push({ x: 334, y: -24, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L3 Lava Chasm', bed: 'crypt', zone: 3 });
+
+    // --- Zone 4: Flooded Crypts (x: 338..508: 40 m swim, 24x18 dry room, 72 m swim + 2 bubbles) ---
+    addB(338, 342, -31, -24, -4, 4, 'plat', 4);
+    // Chamber 1: 4 m entry dive shaft (342..346) + 40 m submerged hall (346..386) + 4 m exit rise shaft (386..390)
+    addB(342, 390, -33, -30, -4, 4, 'yard', 4);
+    addB(346, 386, -24.5, -22.5, -4, 4, 'wall', 4);
+    addB(342, 390, -30, -22.5, -5, -4, 'wall', 4);
+    addB(342, 390, -30, -22.5, 4, 5, 'camwall', 4);
+    volumes.push({ kind: 'water', x0: 342, x1: 390, y0: -30, y1: -23.4, z0: -4, z1: 4, zone: 4 });
+    // Chamber 2: 24x18 m dry landing room (x: 390..414, 1 Foot-Soldier)
+    addB(390, 414, -30, -24, -9, 9, 'yard', 4);
+    addB(390, 414, -24, -18, -10, -9, 'wall', 4);
+    addB(390, 414, -24, -18, 9, 10, 'camwall', 4);
+    entities.push({ kind: 'soldier', x: 402, y: -24, z: 0, zone: 4 });
+    // Chamber 3: 4 m entry dive shaft (414..418) + 72 m submerged passage (418..490) + 4 m rising shaft (490..494)
+    addB(414, 494, -33, -30, -4, 4, 'yard', 4);
+    addB(418, 490, -24.5, -22.5, -4, 4, 'wall', 4);
+    addB(414, 494, -30, -19, -5, -4, 'wall', 4);
+    addB(414, 494, -30, -19, 4, 5, 'camwall', 4);
+    volumes.push({ kind: 'water', x0: 414, x1: 494, y0: -30, y1: -19.2, z0: -4, z1: 4, zone: 4 });
+    bubbles.push(
+      { x: 442, y: -27.2, z: 0, r: 0.95, zone: 4 },
+      { x: 466, y: -27.2, z: 0, r: 0.95, zone: 4 }
+    );
+    // Dry shaft top platform & Lantern L4
+    addB(494, 506, -28, -20, -4.5, 4.5, 'plat', 4);
+    cps.push({ x: 500, y: -20, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L4 Flooded Crypts', bed: 'boss', zone: 4 });
+
+    // --- Zone 5: Rival Arena (x: 506..556, y: -20, 28 m arena + bridge seal) ---
+    addB(506, 518, -23, -20, -2.5, 2.5, 'plat', 5);
+    volumes.push({ kind: 'water', x0: 506, x1: 518, y0: -26, y1: -23.2, z0: -9, z1: 9, zone: 5 });
+    addB(517.5, 518.5, -20, -14, -3, 3, 'seal', 5);
+    addB(518, 546, -26, -20, -14, 14, 'yard', 5);
+    addB(518, 546, -20, -14, -15, -14, 'wall', 5);
+    addB(518, 546, -20, -14, 14, 15, 'camwall', 5);
+    volumes.push({ kind: 'lava_shallow', x0: 518, x1: 546, y0: -21, y1: -19.7, z0: -13.9, z1: -12.4, zone: 5 });
+    volumes.push({ kind: 'lava_shallow', x0: 518, x1: 546, y0: -21, y1: -19.7, z0: 12.4, z1: 13.9, zone: 5 });
+    addB(545.5, 546.5, -20, -14, -3, 3, 'seal', 5);
+    addB(546, 556, -23, -20, -2.5, 2.5, 'plat', 5);
+
+    // --- Zone 6: Mech Hall (x: 556..600, y: -20, 36x28 m cleared floor, 10 m ceiling) ---
+    addB(556, 600, -26, -20, -14, 14, 'yard', 6);
+    addB(556, 600, -20, -10, -15, -14, 'wall', 6);
+    addB(556, 600, -20, -10, 14, 15, 'camwall', 6);
+    addB(598.8, 600, -20, -12, -4, 4, 'seal', 6);
+    cps.push({ x: 559, y: -20, z: 0, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'L5 Mech Hall', bed: 'boss', zone: 6 });
+
+    // --- Zone 7: Portal (x: 600..634, 20 m open-sky stair + ring gate) ---
+    for (let s = 0; s < 20; s++) {
+      const sy = -20 + (s + 1) * 0.3;
+      addB(600 + s, 601 + s, -26, sy, -4.5, 4.5, 'plat', 7);
+    }
+    addB(620, 634, -22, -14, -6, 6, 'finish', 7);
+
+    if (withBosses) {
+      entities.push(
+        { kind: 'rival', x: 534, y: -20, z: 0, zone: 5 },
+        { kind: 'mech',  x: 582, y: -20, z: 0, zone: 6 }
+      );
+    }
+
+    return {
+      name: 'temple', isArena: false, zones, boxes, hf, cps, entities, volumes, bubbles,
+      spawn: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 },
+      killY: -46, finishX: 626,
+      portal: { x: 627, y: -14, z: 0, r: 2.5 }
+    };
+  }
+
   const worlds = {};
   function getWorld(name) {
     if (!worlds[name]) {
       if (name === 'course') worlds[name] = makeWorld(courseDef());
       else if (name === 'arena') worlds[name] = makeWorld(arenaDef());
       else if (name === 'colonnade') worlds[name] = makeWorld(colonnadeDef());
+      else if (name === 'temple') worlds[name] = makeWorld(templeDef(false));
       else worlds[name] = makeWorld({ name: 'field', boxes: [[-100, 100, -10, 0, -100, 100, 'ground']], spawn: SPAWN });
     }
     return worlds[name];
@@ -1724,6 +2023,122 @@ const Sim = (function () {
     };
   }
 
+  /* ---------- M4 Ruined Temple bot playthrough (Gate Approach -> Mech Hall L5) ---------- */
+  function runTempleBot() {
+    const s = create('temple');
+    const rec = [];
+    const ratsTotal = s.entities.filter(e => e.kind === 'rat').length;
+    const soldiersTotal = s.entities.filter(e => e.kind === 'soldier').length;
+    const lanternSteps = [];
+    let swim1Spare = 0, swim2Spare = 0, inSwim1 = false, inSwim2 = false, bubblesGot = 0;
+
+    // Key traversal waypoints (x jump triggers & techniques)
+    const jumps = [
+      { x0: 13.6, x1: 17, tech: 'single' },
+      { x0: 24.6, x1: 29, tech: 'single' },
+      { x0: 39.6, x1: 47, tech: 'double' },
+      { x0: 56.6, x1: 67.5, tech: 'dash' },
+      { x0: 78.6, x1: 88.5, tech: 'wall' },
+      { x0: 177.2, x1: 182, tech: 'single' }, // jump Colonnade center spikes
+      { x0: 231.5, x1: 235.5, tech: 'single' }, // Lava Chasm Tier 1 gap 1
+      { x0: 247.5, x1: 251.5, tech: 'single' }, // Lava Chasm Tier 1 gap 2
+      { x0: 299.6, x1: 309, tech: 'wall' }, // Lava Run wall-run
+      { x0: 315.85, x1: 326.5, tech: 'dash' } // Lava Run air-dash
+    ];
+
+    for (let i = 0; i < 9500; i++) {
+      let sx = 1, sy = 0, bits = 0;
+
+      if (s.inWater) {
+        // Swim right in path plane! Dive in entry shafts, hold depth under ceilings, rise in exit shafts
+        if ((s.x >= 386.2 && s.x < 391) || (s.x >= 490.2 && s.x < 495)) {
+          sx = 0.7; sy = 1.0;
+          if (s.y + 1.2 >= s.waterTop - 0.18) { sx = 1; if (i % 6 === 0) bits |= B.JMP; }
+          else if (i % 10 === 0) bits |= B.JMP;
+        } else if (s.x >= 342 && s.x < 386.2) {
+          sx = s.y > -26.5 ? 0.35 : 1.0;
+          sy = s.y > -27.2 ? -0.9 : (s.y < -28.0 ? 0.5 : 0);
+        } else if (s.x >= 414 && s.x < 490.2) {
+          sx = s.y > -26.5 ? 0.35 : 1.0;
+          sy = s.y > -27.2 ? -0.9 : (s.y < -27.8 ? 0.5 : 0);
+        } else {
+          sx = 1; sy = 0.8; if (i % 10 === 0) bits |= B.JMP;
+        }
+      } else {
+        // Choose clean Z lane to avoid side spikes and line up with wall-run walls
+        let wantZ = 0;
+        if (s.x > 74 && s.x < 80) wantZ = -1.8;
+        else if (s.x > 222 && s.x < 231) wantZ = 1.6;
+        else if (s.x > 238 && s.x < 246) wantZ = -1.6;
+        else if (s.x > 284 && s.x < 300) wantZ = -1.8;
+        if (s.grounded) sy = clamp((s.z - wantZ) * 0.7, -0.7, 0.7);
+
+        // Check upcoming gap jump trigger
+        let activeJ = null;
+        for (let k = 0; k < jumps.length; k++) {
+          const j = jumps[k];
+          if (s.x >= j.x0 - 0.3 && s.x <= j.x1 + 0.3) { activeJ = j; break; }
+        }
+        if (activeJ) {
+          if (s.grounded && s.x >= activeJ.x0 && s.x < activeJ.x0 + 1.6) bits |= B.JMP;
+          else if (!s.grounded) {
+            if (activeJ.tech === 'wall') {
+              if (s.wallRun > 0 || !s.wallRunUsed) sy = 0.65;
+              if (s.wallRunUsed && s.wallRun === 0 && s.airJumps > 0 && s.vy < -1) bits |= B.JMP;
+            } else if (activeJ.tech === 'double' || activeJ.tech === 'dash') {
+              if (s.airJumps > 0 && s.vy <= 0 && s.coyote === 0) bits |= B.JMP;
+              else if (activeJ.tech === 'dash' && s.airJumps === 0 && s.vy <= 0 && !s.dashUsed && s.dash === 0) bits |= B.DSH;
+            }
+          }
+        }
+        // Step-out drop into Flooded Crypts chambers
+        if (s.x > 340 && s.x < 344 && s.grounded) sx = 1;
+        // Quick defensive dash past enemies if taking close pressure
+        if (!activeJ && s.grounded && s.dash === 0 && i % 48 === 0 && (s.zone === 1 || s.zone === 2 || s.zone === 3)) {
+          bits |= B.DSH;
+        }
+      }
+
+      const snap = { sx, sy, bits, dx: 0, dy: 0 };
+      rec.push(snap);
+      const prevLit = s.lanternLit.filter(Boolean).length;
+      step(s, snap);
+
+      for (let evI = 0; evI < s.events.length; evI++) {
+        if (s.events[evI].type === 'bubble') bubblesGot++;
+      }
+
+      const nowLit = s.lanternLit.filter(Boolean).length;
+      if (nowLit > prevLit) lanternSteps.push(s.step);
+
+      // Measure spare breath at the end of Chamber 1 (40 m) and Chamber 3 (72 m)
+      if (s.x >= 348 && s.x <= 386 && s.submerged) inSwim1 = true;
+      if (inSwim1 && s.x >= 388 && !s.submerged) { swim1Spare = Math.round(s.breath * 10) / 10; inSwim1 = false; }
+      if (s.x >= 420 && s.x <= 490 && s.submerged) inSwim2 = true;
+      if (inSwim2 && s.x >= 492 && !s.submerged) { swim2Spare = Math.round(s.breath * 10) / 10; inSwim2 = false; }
+
+      // Stop once all 5 lanterns are reached (L5 at Mech Hall entrance)
+      if (nowLit === 5 && s.x >= 560) break;
+    }
+
+    const lanternsReached = s.lanternLit.filter(Boolean).length;
+    const h1 = hash(s);
+    const rep = replayList('temple', rec);
+    const same = rep.hash === h1;
+    const enemyCountOk = ratsTotal === 14 && soldiersTotal === 5;
+    const swimOk = swim1Spare >= 15 && swim2Spare >= 12 && bubblesGot >= 2;
+    const pass = lanternsReached === 5 && enemyCountOk && swimOk && same && !s.nan;
+
+    return {
+      pass, same, nan: s.nan,
+      lanternsReached, lanternSteps,
+      ratsTotal, soldiersTotal, enemyCountOk,
+      swim1Spare, swim2Spare, bubblesGot, swimOk,
+      deaths: s.deaths, respawns: s.respawns,
+      steps: rec.length, rec, hash: h1
+    };
+  }
+
   /* ---------- M1 measurement (headless, uses the real step) ---------- */
   function synthWorld(boxes) { return makeWorld({ name: 'synth', boxes, spawn: SPAWN }); }
   function synthState(w, x, y) {
@@ -1801,7 +2216,7 @@ const Sim = (function () {
     STEP, T, ATK, ENEMY, B, SPAWN, CW,
     create, reset, step, hash, getEntity, damageStorm,
     scripted, runScripted, pilot, drive, runPilot, replayList,
-    measure, runCombatTest, measureAttackFrames, runColonnadeTest,
+    measure, runCombatTest, measureAttackFrames, runColonnadeTest, runTempleBot,
     getWorld, rebuildWorld, wrapPi, boxDist, isCut, snapCam
   };
 })();

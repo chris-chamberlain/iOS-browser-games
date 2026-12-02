@@ -24,7 +24,7 @@ const BTN = [
   { id: 'EAR', bit: Sim.B.EAR, r: 26, label: 'EAR', dx: 150, dy: 112 },
   { id: 'LCK', bit: Sim.B.LCK, r: 24, label: 'LCK', dx: 236, dy: 62 }
 ];
-const DEFAULT_WORLD = 'colonnade';
+const DEFAULT_WORLD = 'temple';
 
 /* ---------- math and utilities ---------- */
 function hex3(h) { const n = parseInt(h.slice(1), 16); return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
@@ -46,6 +46,7 @@ const CHK = {
 const M1 = { reach: null, play: null, cbot: null, perf: null, camMin: 1e9, camClip: 0, lastClip: 0, pre: null, aaVerdict: '' };
 const M2 = { combat: null, perf: null, pre: null };
 const M3 = { encounter: null, pre: null };
+const M4 = { temple: null, pre: null };
 const TOUCH = { down: 0, maxSim: 0, slideAJ: 0, cancels: 0, edgeCancels: 0, violations: 0, testT0: 0, testEnd: 0, testMax: 0, edgeDrags: 0, edgeDowns: 0, minX0: 1e9, taps: 0, holds: 0, prevN: 0, prevB: 0, result: null };
 
 /* ---------- input ---------- */
@@ -342,9 +343,29 @@ function paintHF() {
 
 const lavaMat = toonMaterial('env', 2, 0);
 const lavaGeo = new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2);
-const lavaMesh = new THREE.Mesh(colorGeom(lavaGeo, PAL.lava, 'env'), lavaMat); lavaMesh.position.y = -19; scene.add(lavaMesh);
+const lavaMesh = new THREE.Mesh(colorGeom(lavaGeo, PAL.lava, 'env'), lavaMat); lavaMesh.position.y = -36; scene.add(lavaMesh);
 function paintLava() { const c = hexRGB(PALNOW.lava), a = lavaGeo.attributes.aCol; for (let v = 0; v < a.count; v++) a.setXYZ(v, c[0], c[1], c[2]); a.needsUpdate = true; }
 paintLava();
+
+const waterMat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  uniforms: Object.assign({ uTime: { value: 0 }, uCol: { value: hex3(PAL.water) } }, U),
+  vertexShader: 'varying vec3 vW; varying float vD; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vW=wp.xyz; vec4 mv=viewMatrix*wp; vD=-mv.z; gl_Position=projectionMatrix*mv; }',
+  fragmentShader: `precision highp float; uniform float uTime,uFogNear,uFogFar; uniform vec3 uCol,uFogCol; varying vec3 vW; varying float vD;
+  void main(){ float w=sin(vW.x*1.6+uTime*2.4)*0.5+cos(vW.z*1.9-uTime*1.8)*0.5;
+   vec3 c=mix(uCol*0.85,vec3(0.75,0.92,0.94),smoothstep(0.65,0.98,w)*0.4);
+   float f=clamp((vD-uFogNear)/(uFogFar-uFogNear),0.0,1.0); gl_FragColor=vec4(mix(c,uFogCol,f),0.56); }`
+});
+const lavaVolMat = new THREE.ShaderMaterial({
+  uniforms: Object.assign({ uTime: { value: 0 }, uA: { value: hex3(PAL.lava) }, uB: { value: hex3(PAL.orange) } }, U),
+  vertexShader: 'varying vec3 vW; varying float vD; void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vW=wp.xyz; vec4 mv=viewMatrix*wp; vD=-mv.z; gl_Position=projectionMatrix*mv; }',
+  fragmentShader: `precision highp float; uniform float uTime,uFogNear,uFogFar; uniform vec3 uA,uB,uFogCol; varying vec3 vW; varying float vD;
+  void main(){ float p=sin(vW.x*0.9+uTime*1.8)*cos(vW.z*1.1-uTime*1.4)*0.5+0.5;
+   vec3 c=mix(uA,uB,smoothstep(0.25,0.85,p)); float f=clamp((vD-uFogNear)/(uFogFar-uFogNear),0.0,1.0); gl_FragColor=vec4(mix(c,uFogCol,f),1.0); }`
+});
+const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xbfe8ec, transparent: true, opacity: 0.72, depthWrite: false });
+const steamTileMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.25, depthWrite: false });
+const portalCoreMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.72, side: THREE.DoubleSide, depthWrite: false });
 
 function clearGroup(g) { while (g.children.length) g.remove(g.children[0]); }
 
@@ -378,7 +399,7 @@ function mergeGeos(geos) {
   return out;
 }
 
-let zoneGroups = new Map();
+let zoneGroups = new Map(), bubbleMeshes = [], steamTileMeshes = [], portalCoreMesh = null;
 function getZoneGroup(z) {
   let g = zoneGroups.get(z);
   if (!g) { g = new THREE.Group(); worldGroup.add(g); zoneGroups.set(z, g); }
@@ -389,13 +410,19 @@ function rebuildWorldScene(worldName) {
   clearGroup(worldGroup);
   clearGroup(entityGroup);
   worldParts = []; cutParts = []; breakMeshes = new Map(); lanternFlames = []; hfGeo = null; entityViews = new Map(); zoneGroups = new Map();
+  bubbleMeshes = []; steamTileMeshes = []; portalCoreMesh = null;
   fieldGroup.visible = worldName === 'field';
   worldGroup.visible = worldName !== 'field';
   lavaMesh.visible = worldName !== 'field';
+  lavaMesh.position.y = worldName === 'temple' ? -36 : -19;
   if (worldName === 'field') return;
 
   const w = Sim.getWorld(worldName);
   const staticByZone = new Map();
+  const pushStatic = (z, geo) => {
+    let arr = staticByZone.get(z); if (!arr) { arr = []; staticByZone.set(z, arr); }
+    arr.push(geo);
+  };
   w.boxes.forEach((b, i) => {
     const geo = colorGeom(new THREE.BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), '#808080', 'env');
     paintBox(geo, b.tag, i);
@@ -416,20 +443,85 @@ function rebuildWorldScene(worldName) {
           crack.rotation.x = 0.42; m.add(crack);
           const crack2 = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, 0.12, (b.z1 - b.z0) * 0.55), PAL.orange, 'env'), lavaMat);
           crack2.rotation.x = -0.55; m.add(crack2);
+        } else if (seal) {
+          const glow = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, b.y1 - b.y0, 0.35), PAL.orange, 'env'), lavaMat);
+          m.add(glow);
         }
       }
     } else {
       geo.translate((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
-      const z = b.zone || 0;
-      let arr = staticByZone.get(z); if (!arr) { arr = []; staticByZone.set(z, arr); }
-      arr.push(geo);
+      pushStatic(b.zone || 0, geo);
     }
   });
+
+  // Render volumes: teal water planes, scrolling shallow/deep lava, and basalt spike clusters
+  (w.volumes || []).forEach((v) => {
+    const z = v.zone || 0, vw = v.x1 - v.x0, vh = v.y1 - v.y0, vd = v.z1 - v.z0;
+    const cx = (v.x0 + v.x1) * 0.5, cy = (v.y0 + v.y1) * 0.5, cz = (v.z0 + v.z1) * 0.5;
+    if (v.kind === 'water') {
+      const surf = new THREE.Mesh(new THREE.PlaneGeometry(vw, vd).rotateX(-Math.PI / 2), waterMat);
+      surf.position.set(cx, v.y1, cz);
+      getZoneGroup(z).add(surf);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(vw, vh, vd), waterMat);
+      body.position.set(cx, cy, cz);
+      getZoneGroup(z).add(body);
+    } else if (v.kind === 'lava_shallow' || v.kind === 'lava_deep') {
+      const lm = new THREE.Mesh(new THREE.PlaneGeometry(vw, vd).rotateX(-Math.PI / 2), lavaVolMat);
+      lm.position.set(cx, v.y1, cz);
+      getZoneGroup(z).add(lm);
+    } else if (v.kind === 'spike') {
+      const cols = Math.max(2, Math.round(vw / 0.85)), rows = Math.max(2, Math.round(vd / 0.85));
+      for (let ix = 0; ix < cols; ix++) for (let iz = 0; iz < rows; iz++) {
+        const sg = colorGeom(new THREE.ConeGeometry(0.24, vh + 0.15, 5), '#3a3430', 'env');
+        sg.translate(v.x0 + (ix + 0.5) * (vw / cols), v.y0 + (vh + 0.15) * 0.5, v.z0 + (iz + 0.5) * (vd / rows));
+        pushStatic(z, sg);
+      }
+    }
+  });
+
   staticByZone.forEach((geos, z) => {
     const merged = mergeGeos(geos);
     getZoneGroup(z).add(new THREE.Mesh(merged, matEnv));
     geos.forEach(g => g.dispose());
   });
+
+  // Air bubble pickups (pale translucent white-teal, never cyan #00f5d4)
+  (w.bubbles || []).forEach((bb, idx) => {
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(bb.r * 0.62, 1), bubbleMat);
+    m.position.set(bb.x, bb.y, bb.z);
+    getZoneGroup(bb.zone || 0).add(m);
+    bubbleMeshes.push({ m, bb, idx });
+  });
+
+  // Mech Hall glowing floor tiles (Zone 6 Steam Vent markers, merged into 1 draw call)
+  if (worldName === 'temple') {
+    const tileGeos = [];
+    for (let tx = 564; tx <= 592; tx += 7) {
+      for (let tz = -8; tz <= 8; tz += 8) {
+        const tg = colorGeom(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2), PAL.orange, 'env');
+        tg.translate(tx, -19.94, tz);
+        tileGeos.push(tg);
+      }
+    }
+    const mergedTiles = mergeGeos(tileGeos);
+    tileGeos.forEach(g => g.dispose());
+    const tm = new THREE.Mesh(mergedTiles, steamTileMat);
+    getZoneGroup(6).add(tm);
+    steamTileMeshes.push(tm);
+  }
+
+  // Zone 7 Portal Ring Gate
+  if (w.portal) {
+    const pg = new THREE.Group();
+    pg.position.set(w.portal.x, w.portal.y + 3.2, w.portal.z);
+    const ring = new THREE.Mesh(colorGeom(new THREE.TorusGeometry(2.7, 0.38, 8, 24), '#3a3f3c', 'env'), matEnv);
+    ring.rotation.y = Math.PI / 2;
+    pg.add(ring);
+    portalCoreMesh = new THREE.Mesh(new THREE.CircleGeometry(2.35, 20), portalCoreMat);
+    portalCoreMesh.rotation.y = Math.PI / 2;
+    pg.add(portalCoreMesh);
+    getZoneGroup(7).add(pg);
+  }
 
   if (w.hf) {
     const hf = w.hf, W1 = hf.nx + 1, pos = new Float32Array(W1 * (hf.nz + 1) * 3), idx = [];
@@ -462,7 +554,11 @@ const _flashOrange = hex3('#ff9f1c');
 const _flashBlue = hex3('#3b8fe0');
 
 function syncEntityViews(alpha) {
-  const tSec = now() * 0.001;
+  const tSec = now() * 0.001, hasZones = !!sim.w.zones;
+  // Zone streaming/culling: only current zone and direct neighbours are visible/rendered
+  zoneGroups.forEach((g, z) => {
+    g.visible = !hasZones || Math.abs(z - sim.zone) <= 1;
+  });
   for (let i = 0; i < sim.entities.length; i++) {
     const e = sim.entities[i];
     let v = entityViews.get(e.id);
@@ -472,8 +568,9 @@ function syncEntityViews(alpha) {
       entityGroup.add(v.root);
       entityViews.set(e.id, v);
     }
-    v.root.visible = e.alive;
-    if (!e.alive) continue;
+    const inZoneWindow = !hasZones || Math.abs((e.zone || 0) - sim.zone) <= 1;
+    v.root.visible = e.alive && inZoneWindow;
+    if (!v.root.visible) continue;
     v.root.position.set(lerp(e.px, e.x, alpha), lerp(e.py, e.y, alpha), lerp(e.pz, e.z, alpha));
     v.root.rotation.y = e.pyaw + Sim.wrapPi(e.yaw - e.pyaw) * alpha;
     if (e.flash > 0) {
@@ -498,6 +595,20 @@ function syncEntityViews(alpha) {
       lf.flame.visible = lit;
       if (lit) lf.flame.scale.setScalar(0.9 + Math.sin(tSec * 12 + lf.idx) * 0.14);
     }
+  }
+  for (let i = 0; i < bubbleMeshes.length; i++) {
+    const b = bubbleMeshes[i];
+    const ready = (sim.bubbleCd[b.idx] || 0) === 0;
+    b.m.visible = ready;
+    if (ready) {
+      b.m.position.y = b.bb.y + Math.sin(tSec * 2.8 + b.idx * 1.7) * 0.18;
+      b.m.scale.setScalar(0.92 + Math.sin(tSec * 4.2 + b.idx) * 0.08);
+    }
+  }
+  steamTileMat.opacity = sim.steamActive ? (0.55 + Math.sin(tSec * 14) * 0.25) : 0.18;
+  if (portalCoreMesh) {
+    portalCoreMesh.rotation.z = tSec * 1.4;
+    portalCoreMat.opacity = sim.portalOpen ? (0.72 + Math.sin(tSec * 5) * 0.15) : 0.25;
   }
 }
 
@@ -698,6 +809,14 @@ function finishReplay() {
     rep.status = 'colonnade replay ' + (ok ? 'PASS' : 'FAIL');
     finished('M3 Colonnade encounter finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
   }
+  if (rep.kind === 'temple') {
+    const pre = M4.pre;
+    const same = h === pre.hash;
+    const ok = pre.pass && same && !sim.nan;
+    M4.temple = Object.assign({}, pre, { same, browserPass: ok, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, calls: M.calls, tris: M.tris });
+    rep.status = 'temple replay ' + (ok ? 'PASS' : 'FAIL');
+    finished('M4 Ruined Temple playthrough finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
+  }
   const ok = h === rep.recHash && !sim.nan && sim.respawns === 0 && rep.maxInt <= 50;
   CHK.replay = { kind: 'recorded', pass: ok, same: h === rep.recHash, nan: sim.nan, kill: sim.respawns, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.data.length };
   rep.status = 'replay ' + (ok ? 'PASS' : 'FAIL');
@@ -729,6 +848,12 @@ function startColonnadeReplay() {
   setWorld('colonnade');
   rep.kind = 'colonnade'; rep.data = M3.pre.rec; rep.recHash = M3.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'colonnade replay running'; closeOverlay();
 }
+function startTempleReplay() {
+  stopReplayModes();
+  M4.pre = Sim.runTempleBot();
+  setWorld('temple');
+  rep.kind = 'temple'; rep.data = M4.pre.rec; rep.recHash = M4.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'temple replay running'; closeOverlay();
+}
 function startArenaPerf() {
   stopReplayModes(); setWorld('arena'); floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0);
   rep.arenaStress = true; M2.perf = { t0: now(), done: false, sum: 0, n: 0, worst: 0, floorFrames: 0, fps: 0, pass: false }; M.rn = 0; closeOverlay();
@@ -736,6 +861,7 @@ function startArenaPerf() {
 function restartCourse() { stopReplayModes(); setWorld('course'); M1.lastClip = 0; closeOverlay(); }
 function restartArena() { stopReplayModes(); setWorld('arena'); closeOverlay(); }
 function restartColonnade() { stopReplayModes(); setWorld('colonnade'); closeOverlay(); }
+function restartTemple() { stopReplayModes(); setWorld('temple'); closeOverlay(); }
 function measureReach() {
   toast('Measuring the jump arc. This takes a few seconds.');
   setTimeout(() => { const t0 = now(); M1.reach = Sim.measure(); M1.reach.ms = Math.round(now() - t0); renderOverlay(true); toast('Measured in ' + M1.reach.ms + ' ms: ' + (M1.reach.pass ? 'PASS' : 'FAIL') + '.'); }, 60);
@@ -746,8 +872,10 @@ function startCoursePerf() {
 }
 
 // HUD state cache (DOM writes only when changed)
-const HUD_CACHE = { hpPct: -1 };
+const HUD_CACHE = { hpPct: -1, breathVis: false, breathSec: -1, breathOff: -1, breathLow: false, vigOp: -1, uw: false, lastBeat: 0 };
 const _projV = new THREE.Vector3();
+const _zoneRim = new THREE.Vector3();
+const _zoneFog = new THREE.Vector3();
 
 function updateHud() {
   const pct = Math.round((sim.hp / sim.maxHp) * 200) / 200; // 0.5% steps
@@ -755,6 +883,25 @@ function updateHud() {
     HUD_CACHE.hpPct = pct;
     $('#hp i').style.transform = `scaleX(${clamp(pct, 0, 1)})`;
   }
+  // Breath ring + low-breath dark teal vignette (last 5 s) + underwater audio filter
+  const showBreath = sim.submerged || sim.breath < Sim.T.breathMax - 0.05;
+  if (showBreath !== HUD_CACHE.breathVis) {
+    HUD_CACHE.breathVis = showBreath;
+    $('#breath').style.display = showBreath ? 'flex' : 'none';
+  }
+  if (showBreath) {
+    const sec = Math.ceil(sim.breath);
+    if (sec !== HUD_CACHE.breathSec) { HUD_CACHE.breathSec = sec; $('#breathNum').textContent = String(sec); }
+    const off = Math.round(119.38 * (1 - clamp(sim.breath / Sim.T.breathMax, 0, 1)) * 2) / 2;
+    if (off !== HUD_CACHE.breathOff) { HUD_CACHE.breathOff = off; $('#breath circle.fg').setAttribute('stroke-dashoffset', String(off)); }
+    const low = sim.breath <= 5;
+    if (low !== HUD_CACHE.breathLow) { HUD_CACHE.breathLow = low; $('#breath').classList.toggle('low', low); }
+  }
+  const vig = (sim.submerged && sim.breath <= 5) ? Math.round((1 - sim.breath / 5) * 20) / 100 : 0;
+  if (vig !== HUD_CACHE.vigOp) { HUD_CACHE.vigOp = vig; $('#vig').style.opacity = String(vig); }
+  if (sim.submerged !== HUD_CACHE.uw) { HUD_CACHE.uw = sim.submerged; audio.setUnderwater(sim.submerged); }
+  if (sim.submerged && sim.breath <= 5 && now() - HUD_CACHE.lastBeat > 750) { HUD_CACHE.lastBeat = now(); audio.playHeartbeat(); }
+
   const lm = $('#lock');
   let targetPos = null;
   if (sim.lock) {
@@ -775,12 +922,25 @@ function updateHud() {
 }
 
 function renderFrame(alpha, dt) {
-  const s = sim;
+  const s = sim, tSec = now() * 0.001;
+  waterMat.uniforms.uTime.value = tSec;
+  lavaVolMat.uniforms.uTime.value = tSec;
+
+  // Smooth per-zone rim & fog color transition when inside the Ruined Temple
+  if (s.w.zones && s.w.zones[s.zone] && !s.portalOpen) {
+    const zd = s.w.zones[s.zone], zf = Math.min(1, dt * 0.003);
+    const rc = hexRGB(zd.rim), fc = hexRGB(zd.fog);
+    _zoneRim.set(rc[0], rc[1], rc[2]); _zoneFog.set(fc[0], fc[1], fc[2]);
+    U.uRim.value.lerp(_zoneRim, zf);
+    U.uFogCol.value.lerp(_zoneFog, zf);
+  }
+
   storm.position.set(lerp(s.px, s.x, alpha), lerp(s.py, s.y, alpha), lerp(s.pz, s.z, alpha));
   storm.rotation.y = s.pyaw + Sim.wrapPi(s.yaw - s.pyaw) * alpha;
   animateStorm(dt / 1000);
   blob.position.x = storm.position.x; blob.position.z = storm.position.z;
-  const hs = clamp(1 - Math.max(0, storm.position.y) * 0.18, 0.35, 1); blob.scale.set(hs, 1, hs);
+  blob.visible = !s.inWater;
+  const hs = clamp(1 - Math.max(0, storm.position.y - s.safeY) * 0.18, 0.35, 1); blob.scale.set(hs, 1, hs);
 
   camera.position.set(lerp(s.pcx, s.cx, alpha) + s.shakeX, lerp(s.pcy, s.cy, alpha) + s.shakeY, lerp(s.pcz, s.cz, alpha));
   camera.lookAt(lerp(s.ptx, s.tx, alpha) + s.shakeX * 0.4, lerp(s.pty, s.ty, alpha) + s.shakeY * 0.4, lerp(s.ptz, s.tz, alpha));
@@ -950,6 +1110,8 @@ function touchTicks() {
 
 function checkRows() {
   const R = [];
+  const m4t = M4.temple;
+  R.push(['m4temple', 'M4 Ruined Temple bot', m4t ? (m4t.browserPass ? 'PASS' : 'FAIL') : 'PENDING', m4t ? `lanterns ${m4t.lanternsReached}/5, swim1 spare ${m4t.swim1Spare}s, swim2 spare ${m4t.swim2Spare}s, bubbles ${m4t.bubblesGot}/2, rats ${m4t.ratsTotal}, soldiers ${m4t.soldiersTotal}, same ${m4t.same}, ${m4t.calls} draws, ${m4t.tris} tris` : '']);
   const m3e = M3.encounter;
   R.push(['m3enc', 'M3 Colonnade encounter', m3e ? (m3e.browserPass ? 'PASS' : 'FAIL') : 'PENDING', m3e ? `rat tele ${m3e.ratTelegraph}f, soldier tele/rec ${m3e.soldierTelegraph}/${m3e.soldierRecover}f, invuln ${m3e.invulnObserved}f, stun ${m3e.heavyStunObserved}f, rats cleared ${m3e.ratsKilledByNeedle}/3, boulder stagger ${m3e.soldierStaggeredByBoulder}, persist ${m3e.persistAfterRespawnOk}, same ${m3e.same}, ${m3e.calls} draws, ${m3e.tris} tris` : '']);
   const mc = M2.combat;
@@ -1020,7 +1182,9 @@ function renderOverlay(force) {
     const au = CHK.audio; reportText = buildReport();
     body = `<div class="scroll">
 <p class="intro"><b>Worlds.</b> Switch between active milestone testbeds.</p>
-<div class="row wrap"><button data-act="colonnade">M3 Colonnade</button><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
+<div class="row wrap"><button data-act="temple">M4 Ruined Temple</button><button data-act="colonnade">M3 Colonnade</button><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
+<div class="step">${badge('m4temple')} <b>M4-1 &middot; Ruined Temple playthrough</b><p>Traverses all 8 zones from Gate Approach to Mech Hall entrance, lights all 5 proximity lanterns, verifies 40 m and 72 m swims with 2 air bubbles, hazards, and zone streaming budgets.</p>
+<div class="row wrap"><button data-act="m4temple">Run M4 replay</button></div>${detail('m4temple')}</div>
 <div class="step">${badge('m3enc')} <b>M3-1 &middot; Colonnade encounter replay</b><p>Fights 2 Zombie Foot-Soldiers and 3 Plague Rats end to end. Checks exact telegraph frames (18f rat crouch, 30f soldier raise, 24f recover), Earth Needle rat clear, Earth Boulder soldier stagger, and defeated persistence after respawn.</p>
 <div class="row wrap"><button data-act="m3enc">Run M3 replay</button></div>${detail('m3enc')}</div>
 <div class="step">${badge('m2combat')} <b>M2-1 &middot; Combat feel replay</b><p>Verifies exact frame data for all 5 attacks, lock-on acquire/cycle/release, Earth Needle tap latency, Earth Boulder wall break and heavy stagger.</p>
@@ -1036,12 +1200,13 @@ function renderOverlay(force) {
   } else if (ovTab === 'stats') {
     let ow = []; owners.forEach(o => ow.push(o.kind + (o.kind === 'btn' ? ':' + BTN[o.btn].id : '')));
     const pc = vfx.counts();
+    const zName = sim.w.zones && sim.w.zones[sim.zone] ? sim.w.zones[sim.zone].name : '-';
     body = `<pre>build ${BUILD}  Three r${THREE.REVISION}
 fps ${f1(M.fps)}  interval ${f1(M.avg)} ms  max ${f1(M.max)}
 sim ${f1(M.simMs)} ms  render cpu ${f1(M.renderMs)} ms
 draws ${M.calls}  tris ${M.tris}
 ladder ${ladderStep + 1} (x${LADDER[ladderStep]})${floorMode ? '  FLOOR' : ''}
-world ${sim.world}  step ${sim.step}  hp ${sim.hp}/${sim.maxHp}
+world ${sim.world}  zone ${sim.zone}:${zName}  hp ${sim.hp}/${sim.maxHp}  breath ${f1(sim.breath)}s
 clip ${ANIM.clip}  atk ${sim.atkKind || '-'}#${sim.atkFrame}  hitstop ${sim.hitstop}
 lock ${sim.lock ? '#' + sim.lockId : 'off'}  needles ${sim.needles}  boulders ${sim.boulders}
 particles emb:${pc.embers} spk:${pc.sparks} ear:${pc.earth} dsh:${pc.dash} dis:${pc.dissolve} dec:${pc.decals}
@@ -1082,6 +1247,8 @@ ov.addEventListener('pointerup', (e) => {
   if (b.dataset.reset) { const k = b.dataset.reset; PALNOW[k] = PALDEF[k]; PALAPPLY[k](PALDEF[k]); palSave(); renderOverlay(true); return; }
   const a = b.dataset.act;
   if (a === 'close') { closeOverlay(); return; }
+  else if (a === 'temple') restartTemple();
+  else if (a === 'm4temple') startTempleReplay();
   else if (a === 'colonnade') restartColonnade();
   else if (a === 'm3enc') startColonnadeReplay();
   else if (a === 'arena') restartArena();
@@ -1170,6 +1337,10 @@ function updateInfo(t) {
   } else if (started && sim.world === 'colonnade') {
     const alive = sim.entities.filter(e => e.alive).length;
     h = `Colonnade &middot; enemies ${alive}/${sim.entities.length} &middot; hp ${sim.hp} &middot; lantern ${sim.lanternLit[0] ? 'lit' : 'unlit'}`;
+  } else if (started && sim.world === 'temple') {
+    const zName = sim.w.zones && sim.w.zones[sim.zone] ? sim.w.zones[sim.zone].name : 'Temple';
+    const lit = sim.lanternLit.filter(Boolean).length;
+    h = `${zName} &middot; lanterns ${lit}/${sim.w.cps.length} &middot; hp ${sim.hp}`;
   }
   if (h !== infoLast) { infoLast = h; el.innerHTML = h; el.style.display = h ? 'block' : 'none'; }
 }
@@ -1251,8 +1422,8 @@ function boot() {
 }
 
 window.__NS = {
-  Sim, Models, VFX, AudioEng, M1, M2, M3, TINTS, vfx, audio,
-  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf, startColonnadeReplay,
+  Sim, Models, VFX, AudioEng, M1, M2, M3, M4, TINTS, vfx, audio,
+  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf, startColonnadeReplay, startTempleReplay, restartTemple,
   measureReach, courseRec, runCopyCheck, ANIM, openOverlay, closeOverlay, doCopy, buildReport,
   sim, CHK, TOUCH, M, owners, get started() { return started; }, P, startRenderTest, startBot, rep, ROLE_FLAGS, BTN, btnPos
 };
