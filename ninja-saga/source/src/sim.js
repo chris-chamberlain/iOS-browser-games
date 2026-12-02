@@ -32,6 +32,12 @@ const Sim = (function () {
     dash_strike: { startup: 6, active: 5, recovery: 14, cancel: 0, dmg: 14, hitstop: 5, step: 0.0, reach: 1.65, r: 0.82, next: null,       launch: false, heavyStagger: false }
   };
 
+  // Enemy tuning table from Character and Combat Spec
+  const ENEMY = {
+    rat:     { hp: 20, speed: 6.0, turnRate: 9.0, detect: 10, atkRange: 2.6, telegraph: 18, active: 8,  recover: 12, cd: 90,  dmg: 6,  heavyHit: false, r: 0.25, h: 0.5, heavy: false },
+    soldier: { hp: 60, speed: 2.5, turnRate: 2.2, detect: 8,  atkRange: 2.1, telegraph: 30, active: 6,  recover: 24, cd: 150, dmg: 15, heavyHit: true,  r: 0.40, h: 1.8, heavy: true }
+  };
+
   const B = { ATK: 1, JMP: 2, DSH: 4, EAR: 8, LCK: 16 };
 
   function wrapPi(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
@@ -211,34 +217,33 @@ const Sim = (function () {
 
   /* ---------- entities & combat ---------- */
   function makeEntities(defs) {
-    return (defs || []).map((d, idx) => ({
-      id: idx + 1,
-      kind: d.kind,
-      zone: d.zone || 0,
-      sx: d.x, sy: d.y, sz: d.z,
-      x: d.x, y: d.y, z: d.z, px: d.x, py: d.y, pz: d.z,
-      vx: 0, vy: 0, vz: 0,
-      yaw: d.yaw === undefined ? -Math.PI / 2 : d.yaw,
-      pyaw: d.yaw === undefined ? -Math.PI / 2 : d.yaw,
-      r: d.r || (d.kind === 'dummy_heavy' ? 0.45 : 0.4),
-      h: d.h || (d.kind === 'dummy_heavy' ? 2.0 : 1.8),
-      heavy: !!d.heavy || d.kind === 'dummy_heavy',
-      maxHp: d.hp || (d.kind === 'dummy_heavy' ? 140 : 100),
-      hp: d.hp || (d.kind === 'dummy_heavy' ? 140 : 100),
-      alive: true,
-      grounded: true,
-      hitstop: 0,
-      flash: 0,
-      stagger: 0,
-      launchT: 0,
-      idleT: 0,
-      respawnT: 0,
-      hitsTaken: 0,
-      lastDmg: 0,
-      clip: 'idle_loop',
-      ai: 'idle',
-      aiT: 0
-    }));
+    return (defs || []).map((d, idx) => {
+      const cfg = ENEMY[d.kind];
+      const r = d.r || (cfg ? cfg.r : (d.kind === 'dummy_heavy' ? 0.45 : 0.4));
+      const h = d.h || (cfg ? cfg.h : (d.kind === 'dummy_heavy' ? 2.0 : 1.8));
+      const hp = d.hp || (cfg ? cfg.hp : (d.kind === 'dummy_heavy' ? 140 : 100));
+      const heavy = d.heavy !== undefined ? !!d.heavy : (cfg ? cfg.heavy : d.kind === 'dummy_heavy');
+      return {
+        id: idx + 1,
+        kind: d.kind,
+        zone: d.zone || 0,
+        sx: d.x, sy: d.y, sz: d.z,
+        x: d.x, y: d.y, z: d.z, px: d.x, py: d.y, pz: d.z,
+        vx: 0, vy: 0, vz: 0,
+        yaw: d.yaw === undefined ? -Math.PI / 2 : d.yaw,
+        pyaw: d.yaw === undefined ? -Math.PI / 2 : d.yaw,
+        r, h, heavy,
+        maxHp: hp, hp,
+        alive: true, grounded: true,
+        hitstop: 0, flash: 0, teleFlash: 0, teleCol: '#ff9f1c',
+        stagger: 0, launchT: 0, idleT: 0, respawnT: 0,
+        hitsTaken: 0, lastDmg: 0,
+        clip: 'idle_loop',
+        ai: 'idle', aiT: 0, cd: 0, atkDidHit: false,
+        lastTelegraph: 0, lastRecover: 0,
+        orbitDir: (idx % 2 === 0 ? 1 : -1)
+      };
+    });
   }
 
   function getEntity(s, id) {
@@ -250,6 +255,34 @@ const Sim = (function () {
   function addShake(s, dmg) {
     const amp = clamp((dmg / 28) * T.shakeMax, 0.03, T.shakeMax);
     if (amp >= s.shakeAmp || s.shakeT <= 0) { s.shakeAmp = amp; s.shakeT = T.shakeFrames; }
+  }
+
+  function damageStorm(s, dmg, heavy, fromX, fromZ, opts) {
+    if (s.invuln > 0 && !(opts && opts.ignoreInvuln)) return false;
+    s.hp = Math.max(0, s.hp - dmg);
+    if (!(opts && opts.noInvuln)) s.invuln = T.invulnFrames;
+    addShake(s, dmg);
+    const dx = s.x - (fromX === undefined ? s.x - 1 : fromX), dz = s.z - (fromZ === undefined ? s.z : fromZ);
+    const dl = Math.hypot(dx, dz) || 1;
+    if (!(opts && opts.noKnockback)) {
+      const spd = heavy ? 11.5 : 5.0; // ~2.0 m heavy knockback, ~0.5 m light knockback
+      s.vx = (dx / dl) * spd; s.vz = (dz / dl) * spd;
+    }
+    if (heavy) {
+      s.stun = T.heavyStun;
+      s.atkKind = null; s.atk = 0; s.atkFrame = 0;
+      s.boulderCharging = false; s.boulderCharge = 0; s.boulderQueued = false; s.boulderPos = null;
+      s.evHitHeavy = s.step;
+    } else if (!(opts && opts.dot)) {
+      s.evHitLight = s.step;
+    }
+    emit(s, { type: 'storm_hit', x: s.x, y: s.y + 1.0, z: s.z, dmg, heavy: !!heavy });
+    if (s.hp <= 0) {
+      s.deaths++;
+      emit(s, { type: 'death', x: s.x, y: s.y, z: s.z });
+      respawn(s);
+    }
+    return true;
   }
 
   function damageEntity(s, e, dmg, hitstop, opts) {
@@ -268,11 +301,14 @@ const Sim = (function () {
 
     if (opts && opts.launch && !e.heavy) {
       e.vy = 6.5; e.grounded = false; e.vx = nx * 4.5; e.vz = nz * 4.5; e.launchT = 30;
+      e.stagger = Math.max(e.stagger, 20); e.ai = 'chase'; e.aiT = 0; e.teleFlash = 0; e.clip = 'flinch';
     } else if (opts && opts.heavyStagger && e.heavy) {
       e.stagger = 45; e.vx = nx * 2.5; e.vz = nz * 2.5;
+      e.ai = 'chase'; e.aiT = 0; e.teleFlash = 0; e.clip = 'flinch';
       emit(s, { type: 'stagger', x: e.x, y: e.y + e.h * 0.6, z: e.z, id: e.id });
     } else if (!e.heavy && opts && opts.staggerLight !== false) {
-      e.stagger = Math.max(e.stagger, 12); e.vx = nx * 2.0; e.vz = nz * 2.0;
+      e.stagger = Math.max(e.stagger, 14); e.vx = nx * 2.0; e.vz = nz * 2.0;
+      e.ai = 'chase'; e.aiT = 0; e.teleFlash = 0; e.clip = 'flinch';
     } else {
       e.vx = nx * 0.8; e.vz = nz * 0.8;
     }
@@ -464,8 +500,9 @@ const Sim = (function () {
 
     // counters & telemetry
     s.needles = 0; s.boulders = 0; s.jumps = 0; s.djumps = 0; s.dashes = 0; s.attacks = 0;
-    s.respawns = 0; s.kicks = 0; s.wallRuns = 0; s.hitsLanded = 0; s.wallsBroken = 0;
-    s.cp = 0; s.gapDone = s.w.gaps.map(() => 0); s.gapNear = s.w.gaps.map(() => false); s.finishStep = 0;
+    s.respawns = 0; s.deaths = 0; s.kicks = 0; s.wallRuns = 0; s.hitsLanded = 0; s.wallsBroken = 0;
+    s.cp = 0; s.lanternLit = s.w.cps.map(() => false);
+    s.gapDone = s.w.gaps.map(() => 0); s.gapNear = s.w.gaps.map(() => false); s.finishStep = 0;
     s.evJump = -99; s.evDJump = -99; s.evDash = -99; s.evAirDash = -99; s.evLand = -99;
     s.evKick = -99; s.evWallRun = -99; s.evCastNeedle = -99; s.evCastBoulder = -99;
     s.evHitLight = -99; s.evHitHeavy = -99; s.landV = 0;
@@ -485,9 +522,19 @@ const Sim = (function () {
     s.airJumps = 1; s.dashUsed = false; s.coyote = T.coyote; s.jbuf = 0; s.lockH = 0;
     s.atk = 0; s.atkKind = null; s.atkFrame = 0; s.atkBuf = 0; s.hitstop = 0; s.stun = 0; s.invuln = 0;
     s.needleCast = 0; s.boulderCharging = false; s.boulderCharge = 0; s.boulderQueued = false; s.boulderPos = null;
+    s.projs.length = 0; s.lock = false; s.lockId = 0;
     s.hp = s.maxHp; s.breath = T.breathMax; s.inWater = false;
     s.yaw = s.pyaw = c.yaw === undefined ? Math.PI / 2 : c.yaw;
     s.gapNear = w.gaps.map(() => false);
+    // Defeated regular enemies STAY defeated! Living regular enemies return to guard spots so they don't spawn-camp.
+    for (let i = 0; i < s.entities.length; i++) {
+      const e = s.entities[i];
+      if (!e.alive) continue;
+      if (e.kind === 'rat' || e.kind === 'soldier') {
+        e.x = e.px = e.sx; e.y = e.py = e.sy; e.z = e.pz = e.sz;
+        e.vx = e.vy = e.vz = 0; e.ai = 'idle'; e.aiT = 0; e.cd = 0; e.stagger = 0; e.teleFlash = 0; e.clip = 'idle_loop';
+      }
+    }
     s.respawns++; snapCam(s);
   }
 
@@ -655,6 +702,154 @@ const Sim = (function () {
     }
   }
 
+  function stepRatAI(s, e) {
+    const cfg = ENEMY.rat;
+    const dx = s.x - e.x, dz = s.z - e.z, dist = Math.hypot(dx, dz) || 0.001;
+    const nx = dx / dist, nz = dz / dist;
+    if (e.cd > 0) e.cd--;
+    e.teleFlash = 0;
+
+    if (e.stagger > 0) { e.clip = 'flinch'; return; }
+
+    if (e.ai === 'idle') {
+      e.clip = 'idle_loop';
+      if (dist <= cfg.detect && Math.abs(s.y - e.y) < 4) { e.ai = 'chase'; e.aiT = 0; }
+      return;
+    }
+
+    if (e.ai === 'telegraph') {
+      e.aiT++;
+      e.clip = 'crouch';
+      e.teleFlash = clamp(e.aiT / cfg.telegraph, 0.2, 1);
+      e.teleCol = '#ff9f1c';
+      e.vx *= 0.7; e.vz *= 0.7;
+      e.yaw = wrapPi(e.yaw + wrapPi(Math.atan2(nx, nz) - e.yaw) * Math.min(1, cfg.turnRate * STEP));
+      if (e.aiT >= cfg.telegraph) {
+        e.lastTelegraph = e.aiT;
+        e.ai = 'active'; e.aiT = 0; e.atkDidHit = false;
+        e.vx = Math.sin(e.yaw) * 11.0; e.vz = Math.cos(e.yaw) * 11.0;
+        e.vy = 2.6; e.grounded = false;
+      }
+      return;
+    }
+
+    if (e.ai === 'active') {
+      e.aiT++;
+      e.clip = 'lunge_bite';
+      if (!e.atkDidHit && Math.hypot(s.x - e.x, s.z - e.z) <= e.r + T.radius + 0.45 && Math.abs(s.y - e.y) < 1.3) {
+        e.atkDidHit = true;
+        damageStorm(s, cfg.dmg, cfg.heavyHit, e.x, e.z);
+      }
+      if (e.aiT >= cfg.active) { e.ai = 'recover'; e.aiT = 0; }
+      return;
+    }
+
+    if (e.ai === 'recover') {
+      e.aiT++;
+      e.clip = 'idle_loop';
+      e.vx *= 0.8; e.vz *= 0.8;
+      if (e.aiT >= cfg.recover) { e.lastRecover = e.aiT; e.ai = 'chase'; e.aiT = 0; e.cd = cfg.cd; }
+      return;
+    }
+
+    // Chase or circle (rats circle to the sides when Storm is locked onto another target or another rat is lunging)
+    let anotherRatAttacking = false;
+    for (let i = 0; i < s.entities.length; i++) {
+      const o = s.entities[i];
+      if (o.alive && o.kind === 'rat' && o.id !== e.id && (o.ai === 'telegraph' || o.ai === 'active')) {
+        anotherRatAttacking = true; break;
+      }
+    }
+    const lockedOther = s.lockId > 0 && s.lockId !== e.id;
+    const shouldCircle = (lockedOther && dist < 4.5 && e.cd > 20) || (anotherRatAttacking && dist < 5.0);
+
+    if (!anotherRatAttacking && e.cd === 0 && dist <= cfg.atkRange && Math.abs(s.y - e.y) < 2.2) {
+      e.ai = 'telegraph'; e.aiT = 0; e.clip = 'crouch';
+      return;
+    }
+
+    let gx, gz;
+    if (shouldCircle) {
+      const tx = -nz * e.orbitDir, tz = nx * e.orbitDir;
+      const radErr = clamp((dist - 3.0) * 0.5, -0.6, 0.6);
+      gx = tx + nx * radErr; gz = tz + nz * radErr;
+    } else {
+      gx = nx; gz = nz;
+    }
+    const gl = Math.hypot(gx, gz) || 1;
+    e.vx = (gx / gl) * cfg.speed; e.vz = (gz / gl) * cfg.speed;
+    e.yaw = wrapPi(e.yaw + wrapPi(Math.atan2(e.vx, e.vz) - e.yaw) * Math.min(1, cfg.turnRate * STEP));
+    e.clip = 'run_loop';
+  }
+
+  function stepSoldierAI(s, e) {
+    const cfg = ENEMY.soldier;
+    const dx = s.x - e.x, dz = s.z - e.z, dist = Math.hypot(dx, dz) || 0.001;
+    const nx = dx / dist, nz = dz / dist;
+    if (e.cd > 0) e.cd--;
+    e.teleFlash = 0;
+
+    if (e.stagger > 0) { e.clip = 'flinch'; return; }
+
+    if (e.ai === 'idle') {
+      e.clip = 'idle_loop';
+      if (dist <= cfg.detect && Math.abs(s.y - e.y) < 4) { e.ai = 'chase'; e.aiT = 0; }
+      return;
+    }
+
+    if (e.ai === 'telegraph') {
+      e.aiT++;
+      e.clip = 'raise';
+      e.teleFlash = clamp(e.aiT / cfg.telegraph, 0.25, 1);
+      e.teleCol = '#ff9f1c';
+      e.vx *= 0.7; e.vz *= 0.7;
+      // Turns very slowly during wind-up so dashing behind beats the overhead swing
+      e.yaw = wrapPi(e.yaw + wrapPi(Math.atan2(nx, nz) - e.yaw) * Math.min(1, cfg.turnRate * 0.35 * STEP));
+      if (e.aiT >= cfg.telegraph) {
+        e.lastTelegraph = e.aiT;
+        e.ai = 'active'; e.aiT = 0; e.atkDidHit = false;
+      }
+      return;
+    }
+
+    if (e.ai === 'active') {
+      e.aiT++;
+      e.clip = 'swing';
+      e.vx *= 0.75; e.vz *= 0.75;
+      if (!e.atkDidHit) {
+        const hx = e.x + Math.sin(e.yaw) * 1.35, hz = e.z + Math.cos(e.yaw) * 1.35;
+        if (Math.hypot(s.x - hx, s.z - hz) <= 1.15 + T.radius && Math.abs(s.y - e.y) < 1.8) {
+          e.atkDidHit = true;
+          damageStorm(s, cfg.dmg, cfg.heavyHit, e.x, e.z);
+        }
+      }
+      if (e.aiT >= cfg.active) { e.ai = 'recover'; e.aiT = 0; }
+      return;
+    }
+
+    if (e.ai === 'recover') {
+      e.aiT++;
+      e.clip = 'recover';
+      e.vx *= 0.75; e.vz *= 0.75;
+      if (e.aiT >= cfg.recover) { e.lastRecover = e.aiT; e.ai = 'chase'; e.aiT = 0; e.cd = cfg.cd; }
+      return;
+    }
+
+    // Advance straight and turn slowly
+    const wantYaw = Math.atan2(nx, nz);
+    const diff = wrapPi(wantYaw - e.yaw);
+    const maxTurn = cfg.turnRate * STEP;
+    e.yaw = wrapPi(e.yaw + clamp(diff, -maxTurn, maxTurn));
+
+    if (e.cd === 0 && dist <= cfg.atkRange && Math.abs(diff) < 0.7 && Math.abs(s.y - e.y) < 2.2) {
+      e.ai = 'telegraph'; e.aiT = 0; e.clip = 'raise';
+      return;
+    }
+    e.vx = Math.sin(e.yaw) * cfg.speed;
+    e.vz = Math.cos(e.yaw) * cfg.speed;
+    e.clip = 'walk_loop';
+  }
+
   function stepEntities(s, w) {
     for (let i = 0; i < s.entities.length; i++) {
       const e = s.entities[i];
@@ -675,9 +870,14 @@ const Sim = (function () {
         e.hp = e.maxHp;
       }
 
-      // Simple gravity & damping for dummies (M3 adds full AI for rats/soldiers)
-      const damp = e.grounded ? Math.max(0, 1 - 12 * STEP) : Math.max(0, 1 - 2 * STEP);
-      e.vx *= damp; e.vz *= damp;
+      if (e.kind === 'rat') stepRatAI(s, e);
+      else if (e.kind === 'soldier') stepSoldierAI(s, e);
+
+      const isActiveAI = (e.kind === 'rat' || e.kind === 'soldier') && e.stagger === 0 && e.ai === 'chase';
+      if (!isActiveAI) {
+        const damp = e.grounded ? Math.max(0, 1 - 12 * STEP) : Math.max(0, 1 - 2 * STEP);
+        e.vx *= damp; e.vz *= damp;
+      }
       let dy = 0;
       if (!e.grounded) {
         const vy0 = e.vy; e.vy = Math.max(-T.terminal, e.vy - T.gravity * STEP);
@@ -685,18 +885,30 @@ const Sim = (function () {
       }
       collideMove(e, w, e.vx * STEP, dy, e.vz * STEP, e.r, e.h);
       if (e.grounded && e.vy < 0) e.vy = 0;
-      // Tether training dummies softly back to home spot once settled
       if ((e.kind === 'dummy' || e.kind === 'dummy_heavy') && e.grounded && e.stagger === 0 && e.idleT > 60) {
         e.x += (e.sx - e.x) * Math.min(1, 3 * STEP);
         e.z += (e.sz - e.z) * Math.min(1, 3 * STEP);
       }
-      // Horizontal capsule separation against Storm (when vertically overlapping and Storm not dashing through)
+      // Capsule separation against Storm (when vertically overlapping and Storm not dashing through)
       if (s.dash === 0 && s.y < e.y + e.h && s.y + T.height > e.y) {
         const dx = s.x - e.x, dz = s.z - e.z, d = Math.hypot(dx, dz), minD = T.radius + e.r;
         if (d < minD && d > 1e-6) {
           const push = (minD - d) * 0.7;
           s.x += (dx / d) * push; s.z += (dz / d) * push;
           e.x -= (dx / d) * (minD - d - push); e.z -= (dz / d) * (minD - d - push);
+        }
+      }
+    }
+    // Pairwise enemy-to-enemy separation so swarms don't stack into one point
+    for (let i = 0; i < s.entities.length; i++) {
+      const a = s.entities[i]; if (!a.alive) continue;
+      for (let j = i + 1; j < s.entities.length; j++) {
+        const b = s.entities[j]; if (!b.alive) continue;
+        const dx = a.x - b.x, dz = a.z - b.z, d = Math.hypot(dx, dz), minD = a.r + b.r;
+        if (d < minD && d > 1e-6) {
+          const p = (minD - d) * 0.5;
+          a.x += (dx / d) * p; a.z += (dz / d) * p;
+          b.x -= (dx / d) * p; b.z -= (dz / d) * p;
         }
       }
     }
@@ -909,7 +1121,10 @@ const Sim = (function () {
       }
 
       // Horizontal velocity
-      if (s.dash > 0) {
+      if (s.stun > 0) {
+        s.stun--;
+        s.vx *= Math.max(0, 1 - 6 * STEP); s.vz *= Math.max(0, 1 - 6 * STEP);
+      } else if (s.dash > 0) {
         s.vx = s.ddx * T.dashSpeed; s.vz = s.ddz * T.dashSpeed; s.dash--;
         if (s.dash === 0) { s.vx = s.ddx * T.runSpeed; s.vz = s.ddz * T.runSpeed; }
       } else if (s.wallRun > 0) {
@@ -967,10 +1182,19 @@ const Sim = (function () {
       if (s.y > s.maxApex) s.maxApex = s.y;
       if (s.y < T.killY) respawn(s);
 
-      // Checkpoints, gaps and finish
-      for (let i = s.cp; i < w.cps.length; i++) {
+      // Checkpoints / proximity lanterns (3 m trigger), gaps and finish
+      for (let i = 0; i < w.cps.length; i++) {
         const c = w.cps[i];
-        if (s.grounded && Math.abs(s.x - c.x) < c.r && Math.abs(s.z - c.z) < 4 && Math.abs(s.y - c.y) < 1.5) s.cp = i + 1;
+        if (c.lantern) {
+          if (!s.lanternLit[i] && Math.hypot(s.x - c.x, s.z - c.z) <= (c.r || 3.0) && Math.abs(s.y - c.y) < 2.2) {
+            s.lanternLit[i] = true;
+            if (i + 1 > s.cp) s.cp = i + 1;
+            s.hp = s.maxHp;
+            emit(s, { type: 'lantern', x: c.x, y: c.y, z: c.z, idx: i, bed: c.bed || 'outdoor' });
+          }
+        } else if (i >= s.cp && s.grounded && Math.abs(s.x - c.x) < c.r && Math.abs(s.z - c.z) < 4 && Math.abs(s.y - c.y) < 1.5) {
+          s.cp = i + 1;
+        }
       }
       if (s.grounded) {
         for (let i = 0; i < w.gaps.length; i++) {
@@ -1115,11 +1339,43 @@ const Sim = (function () {
     return { name: 'arena', isArena: true, boxes, entities, spawn: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 } };
   }
 
+  // M3 Colonnade encounter: 70 m hall, 14 m wide, 6 m ceiling, 2 pillar rows (3 lanes >= 3 m), stand-in lantern, 2 Foot-Soldiers + 3 Plague Rats
+  function colonnadeDef() {
+    const boxes = [
+      [-6, 64, -6, 0, -7, 7, 'yard'],
+      // Back & front walls (front tagged camwall cutaway)
+      [-6, 64, 0, 6, -8, -7, 'wall'],
+      [-6, 64, 0, 6, 7, 8, 'camwall'],
+      [-7, -6, 0, 6, -7, 7, 'wall'],
+      [64, 65, 0, 6, -7, 7, 'wall'],
+      // Cracked wall shortcut in right lane
+      [34, 35.2, 0, 4.2, -6.8, -2.5, 'breakable']
+    ];
+    // Two rows of pillars making 3 lanes (>= 3.2 m wide each)
+    for (let px = 6; px <= 54; px += 12) {
+      boxes.push([px, px + 1.2, 0, 6, -3.1, -1.9, 'pillar']);
+      boxes.push([px, px + 1.2, 0, 6, 1.9, 3.1, 'pillar']);
+    }
+    const cps = [
+      { x: 2, y: 0, z: -2.2, r: 3.0, yaw: Math.PI / 2, lantern: true, label: 'Stand-in Lantern', bed: 'interior' }
+    ];
+    // Colonnade encounter: 3 Plague Rats + 2 Zombie Foot-Soldiers
+    const entities = [
+      { kind: 'rat', x: 13.5, y: 0, z: -1.4 },
+      { kind: 'rat', x: 15.0, y: 0, z: 0.4 },
+      { kind: 'rat', x: 16.5, y: 0, z: 1.6 },
+      { kind: 'soldier', x: 24.0, y: 0, z: -0.6 },
+      { kind: 'soldier', x: 31.0, y: 0, z: 0.8 }
+    ];
+    return { name: 'colonnade', isArena: false, boxes, cps, entities, spawn: { x: 0, y: 0, z: 0, yaw: Math.PI / 2 }, finishX: 58 };
+  }
+
   const worlds = {};
   function getWorld(name) {
     if (!worlds[name]) {
       if (name === 'course') worlds[name] = makeWorld(courseDef());
       else if (name === 'arena') worlds[name] = makeWorld(arenaDef());
+      else if (name === 'colonnade') worlds[name] = makeWorld(colonnadeDef());
       else worlds[name] = makeWorld({ name: 'field', boxes: [[-100, 100, -10, 0, -100, 100, 'ground']], spawn: SPAWN });
     }
     return worlds[name];
@@ -1323,6 +1579,151 @@ const Sim = (function () {
     };
   }
 
+  /* ---------- M3 Colonnade encounter verification (2 Foot-Soldiers + 3 Plague Rats) ---------- */
+  function runColonnadeTest() {
+    // 1. Verify exact telegraph frames: Rat crouch = 18 f, Soldier raise = 30 f, Soldier recover = 24 f
+    const rt = create('colonnade');
+    rt.x = rt.px = 11.5; rt.z = rt.pz = -1.4; snapCam(rt);
+    let ratTelegraph = 0, stormTookRatDmg = false, invulnObserved = 0;
+    for (let i = 0; i < 120; i++) {
+      step(rt, { sx: 0, sy: 0, bits: 0, dx: 0, dy: 0 });
+      if (rt.entities[0].lastTelegraph > 0) ratTelegraph = rt.entities[0].lastTelegraph;
+      if (rt.hp < rt.maxHp) { stormTookRatDmg = true; invulnObserved = Math.max(invulnObserved, rt.invuln); }
+      if (ratTelegraph > 0 && stormTookRatDmg) break;
+    }
+
+    const st = create('colonnade');
+    st.x = st.px = 22.3; st.z = st.pz = -0.6; snapCam(st);
+    let soldierTelegraph = 0, soldierRecover = 0, heavyStunObserved = 0;
+    for (let i = 0; i < 180; i++) {
+      step(st, { sx: 0, sy: 0, bits: 0, dx: 0, dy: 0 });
+      const sol = st.entities[3];
+      if (sol.lastTelegraph > 0) soldierTelegraph = sol.lastTelegraph;
+      if (sol.lastRecover > 0) soldierRecover = sol.lastRecover;
+      if (st.stun > 0) heavyStunObserved = Math.max(heavyStunObserved, st.stun);
+      if (soldierTelegraph > 0 && soldierRecover > 0) break;
+    }
+
+    // 2. Verify defeated enemies stay defeated after lantern respawn
+    const pt = create('colonnade');
+    // Light lantern at x=2, z=-2.2
+    for (let i = 0; i < 20; i++) step(pt, { sx: 0.6, sy: 0.7, bits: 0, dx: 0, dy: 0 });
+    const lanternLitOk = pt.lanternLit[0] === true && pt.cp === 1;
+    // Kill rat 0 directly via combat needles or damage, then trigger Storm death -> respawn
+    pt.entities[0].hp = 0; pt.entities[0].alive = false;
+    damageStorm(pt, 200, true, pt.x + 1, pt.z, { ignoreInvuln: true });
+    const persistAfterRespawnOk = pt.respawns === 1 && pt.hp === pt.maxHp && pt.entities[0].alive === false && pt.entities[3].alive === true;
+
+    // 3. Full recorded end-to-end Colonnade encounter fight:
+    //    - Light stand-in lantern
+    //    - Clear all 3 Plague Rats at range using Earth Needle
+    //    - Stagger Zombie Foot-Soldiers with Earth Boulder and defeat both
+    const s = create('colonnade');
+    const rec = [];
+    let ratsKilledByNeedle = 0, soldierStaggeredByBoulder = false;
+    const prevRatAlive = [true, true, true];
+    let chargingBoulder = false, earTimer = 0;
+
+    for (let stepI = 0; stepI < 2400; stepI++) {
+      let sx = 0, sy = 0, bits = 0;
+      // First light lantern at (2, -2.2)
+      if (!s.lanternLit[0]) {
+        const dx = 2 - s.x, dz = -2.2 - s.z, dl = Math.hypot(dx, dz) || 1;
+        sx = dx / dl; sy = -dz / dl;
+      } else {
+        // Find nearest living rat first, then nearest living soldier
+        let target = null, bestD = 1e9;
+        for (let i = 0; i < s.entities.length; i++) {
+          const e = s.entities[i];
+          if (!e.alive) continue;
+          if (e.kind === 'rat') {
+            const d = Math.hypot(e.x - s.x, e.z - s.z);
+            if (d < bestD) { bestD = d; target = e; }
+          }
+        }
+        if (!target) {
+          for (let i = 0; i < s.entities.length; i++) {
+            const e = s.entities[i];
+            if (!e.alive) continue;
+            const d = Math.hypot(e.x - s.x, e.z - s.z);
+            if (d < bestD) { bestD = d; target = e; }
+          }
+        }
+        if (!target) break; // all 5 enemies defeated!
+
+        const dx = target.x - s.x, dz = target.z - s.z, dist = Math.hypot(dx, dz) || 1;
+        const nx = dx / dist, nz = dz / dist;
+
+        // Lock onto current target when in acquire range
+        if (!s.lock && dist <= T.lockAcquire - 0.5 && (stepI % 10 === 0)) {
+          bits |= B.LCK;
+        }
+
+        if (target.kind === 'rat') {
+          // Stay at ~6-9 m range and clear rats with Earth Needle!
+          if (dist > 8.5) { sx = nx; sy = -nz; }
+          else if (dist < 4.5) { sx = -nx; sy = nz; }
+          if (dist <= 11.5 && s.needleCd === 0 && s.needleCast === 0) {
+            if (earTimer < 3) { bits |= B.EAR; earTimer++; }
+            else earTimer = 0;
+          } else { earTimer = 0; }
+        } else {
+          // Zombie Foot-Soldier: open with Earth Boulder to stagger, then melee combo / needles!
+          if (chargingBoulder) {
+            if (s.boulderCharging && s.boulderCharge >= T.boulderStartup) {
+              chargingBoulder = false; // release to launch!
+            } else {
+              bits |= B.EAR;
+              if (!s.boulderCharging && s.boulderCd > 0) chargingBoulder = false;
+            }
+          } else if (dist > 7.5) {
+            sx = nx; sy = -nz;
+          } else if (s.boulderCd === 0 && dist >= 3.2 && dist <= 7.5 && s.grounded && !s.atkKind) {
+            // Face soldier and start charging Boulder
+            sx = nx * 0.2; sy = -nz * 0.2;
+            chargingBoulder = true; bits |= B.EAR;
+          } else if (target.ai === 'telegraph' && target.aiT >= 18 && dist < 3.2 && s.dash === 0) {
+            // Dash away from overhead club swing!
+            sx = -nx; sy = nz; bits |= B.DSH;
+          } else if (dist > 1.75) {
+            sx = nx; sy = -nz;
+          } else {
+            sx = nx * 0.3; sy = -nz * 0.3;
+            if (stepI % 6 === 0) bits |= B.ATK;
+          }
+        }
+      }
+
+      const snap = { sx, sy, bits, dx: 0, dy: 0 };
+      rec.push(snap);
+      step(s, snap);
+
+      for (let i = 0; i < 3; i++) {
+        if (prevRatAlive[i] && !s.entities[i].alive) { prevRatAlive[i] = false; ratsKilledByNeedle++; }
+      }
+      if ((s.entities[3].stagger > 0 || s.entities[4].stagger > 0) && s.boulders > 0) soldierStaggeredByBoulder = true;
+    }
+
+    const allDefeated = s.entities.every(e => !e.alive);
+    const h1 = hash(s);
+    const rep = replayList('colonnade', rec);
+    const same = rep.hash === h1;
+
+    const telegraphOk = ratTelegraph === ENEMY.rat.telegraph && soldierTelegraph === ENEMY.soldier.telegraph && soldierRecover === ENEMY.soldier.recover;
+    const invulnOk = invulnObserved === T.invulnFrames - 1 || invulnObserved === T.invulnFrames;
+    const heavyStunOk = heavyStunObserved >= T.heavyStun - 1;
+    const pass = telegraphOk && invulnOk && heavyStunOk && lanternLitOk && persistAfterRespawnOk &&
+      allDefeated && ratsKilledByNeedle === 3 && soldierStaggeredByBoulder && same && !s.nan;
+
+    return {
+      pass, same, nan: s.nan, telegraphOk,
+      ratTelegraph, soldierTelegraph, soldierRecover,
+      invulnObserved, heavyStunObserved, lanternLitOk, persistAfterRespawnOk,
+      allDefeated, ratsKilledByNeedle, soldierStaggeredByBoulder,
+      steps: rec.length, rec, hash: h1
+    };
+  }
+
   /* ---------- M1 measurement (headless, uses the real step) ---------- */
   function synthWorld(boxes) { return makeWorld({ name: 'synth', boxes, spawn: SPAWN }); }
   function synthState(w, x, y) {
@@ -1397,10 +1798,10 @@ const Sim = (function () {
   }
 
   return {
-    STEP, T, ATK, B, SPAWN, CW,
-    create, reset, step, hash, getEntity,
+    STEP, T, ATK, ENEMY, B, SPAWN, CW,
+    create, reset, step, hash, getEntity, damageStorm,
     scripted, runScripted, pilot, drive, runPilot, replayList,
-    measure, runCombatTest, measureAttackFrames,
+    measure, runCombatTest, measureAttackFrames, runColonnadeTest,
     getWorld, rebuildWorld, wrapPi, boxDist, isCut, snapCam
   };
 })();

@@ -149,10 +149,126 @@ const Models = (function () {
     return { root, body, mat, heavy: !!heavy };
   }
 
+  // Plague Rat: low and long silhouette, hunched spine, amber eyes (never cyan), snout, ears, tail, inverted-hull outline
+  function makeRat(deps) {
+    const { makeEnemyMat, matOutline, hexRGB, PAL, ROLE_FLAGS } = deps;
+    const root = new THREE.Group();
+    const mat = makeEnemyMat();
+    const body = new THREE.Group(); root.add(body);
+    const add = (geo, hex, parent, x, y, z, out) => {
+      paintSolid(geo, hex, hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan);
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m);
+      if (out !== false) m.add(new THREE.Mesh(geo, matOutline));
+      return m;
+    };
+    const torso = add(new THREE.CapsuleGeometry(0.18, 0.42, 4, 8), '#322b26', body, 0, 0.24, 0);
+    torso.rotation.x = Math.PI / 2;
+    const head = new THREE.Group(); head.position.set(0, 0.26, 0.34); body.add(head);
+    const snout = add(new THREE.ConeGeometry(0.13, 0.28, 6), '#3d332c', head, 0, -0.02, 0.12);
+    snout.rotation.x = Math.PI / 2;
+    add(new THREE.SphereGeometry(0.032, 6, 6), '#ff9f1c', head, 0.07, 0.04, 0.1, false);
+    add(new THREE.SphereGeometry(0.032, 6, 6), '#ff9f1c', head, -0.07, 0.04, 0.1, false);
+    add(new THREE.SphereGeometry(0.055, 6, 6), '#4a3a30', head, 0.09, 0.1, -0.04, false);
+    add(new THREE.SphereGeometry(0.055, 6, 6), '#4a3a30', head, -0.09, 0.1, -0.04, false);
+    const tail = new THREE.Group(); tail.position.set(0, 0.22, -0.32); body.add(tail);
+    const tailM = add(new THREE.ConeGeometry(0.04, 0.48, 5), '#4f3a36', tail, 0, 0.04, -0.24, false);
+    tailM.rotation.x = -Math.PI / 2 + 0.2;
+    const legs = [];
+    for (const [lx, lz] of [[0.14, 0.18], [-0.14, 0.18], [0.15, -0.18], [-0.15, -0.18]]) {
+      const lg = new THREE.Group(); lg.position.set(lx, 0.16, lz); body.add(lg);
+      add(new THREE.BoxGeometry(0.07, 0.18, 0.07), '#231e1b', lg, 0, -0.08, 0, false);
+      legs.push(lg);
+    }
+    return { root, body, head, tail, legs, mat, kind: 'rat' };
+  }
+
+  // Zombie Foot-Soldier: tall hunched silhouette (1.8 m), raised club weapon on anchor_weapon, inverted-hull outline
+  function makeSoldier(deps) {
+    const { makeEnemyMat, matOutline, hexRGB, PAL, ROLE_FLAGS } = deps;
+    const root = new THREE.Group();
+    const mat = makeEnemyMat();
+    const body = new THREE.Group(); body.position.y = 0.88; root.add(body);
+    const add = (geo, hex, parent, x, y, z, out) => {
+      paintSolid(geo, hex, hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan);
+      const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m);
+      if (out !== false) m.add(new THREE.Mesh(geo, matOutline));
+      return m;
+    };
+    add(new THREE.CapsuleGeometry(0.28, 0.48, 4, 10), '#353b34', body, 0, 0.35, 0);
+    add(new THREE.BoxGeometry(0.24, 0.2, 0.28), '#262b26', body, 0.34, 0.62, 0.02);
+    add(new THREE.BoxGeometry(0.24, 0.2, 0.28), '#262b26', body, -0.34, 0.62, 0.02);
+    const head = new THREE.Group(); head.position.set(0, 0.86, 0.14); body.add(head);
+    add(new THREE.SphereGeometry(0.21, 10, 8), '#5a6354', head, 0, 0, 0);
+    add(new THREE.BoxGeometry(0.05, 0.04, 0.04), '#ff9f1c', head, 0.07, 0.02, 0.19, false);
+    add(new THREE.BoxGeometry(0.05, 0.04, 0.04), '#ff9f1c', head, -0.07, 0.02, 0.19, false);
+
+    const armL = new THREE.Group(); armL.position.set(0.36, 0.58, 0.06); body.add(armL);
+    add(new THREE.CapsuleGeometry(0.09, 0.44, 4, 8), '#474f43', armL, 0, -0.28, 0);
+
+    const armR = new THREE.Group(); armR.position.set(-0.36, 0.58, 0.06); body.add(armR);
+    add(new THREE.CapsuleGeometry(0.09, 0.44, 4, 8), '#474f43', armR, 0, -0.28, 0);
+    // anchor_weapon carries heavy club
+    const anchorWeapon = new THREE.Group(); anchorWeapon.name = 'anchor_weapon'; anchorWeapon.position.set(0, -0.54, 0.12); armR.add(anchorWeapon);
+    add(new THREE.CylinderGeometry(0.05, 0.04, 0.65, 6), '#3d2c20', anchorWeapon, 0, 0, 0.32, false).rotation.x = Math.PI / 2;
+    add(new THREE.BoxGeometry(0.24, 0.24, 0.46), '#4a433d', anchorWeapon, 0, 0, 0.78);
+    add(new THREE.BoxGeometry(0.28, 0.06, 0.06), '#ff9f1c', anchorWeapon, 0, 0, 0.85, false);
+
+    const legL = new THREE.Group(); legL.position.set(0.16, -0.05, 0); body.add(legL);
+    add(new THREE.CapsuleGeometry(0.11, 0.58, 4, 8), '#232824', legL, 0, -0.4, 0);
+    const legR = new THREE.Group(); legR.position.set(-0.16, -0.05, 0); body.add(legR);
+    add(new THREE.CapsuleGeometry(0.11, 0.58, 4, 8), '#232824', legR, 0, -0.4, 0);
+    return { root, body, head, armL, armR, legL, legR, anchors: { anchor_weapon: anchorWeapon }, mat, kind: 'soldier' };
+  }
+
+  function animateEntity(v, e, timeSec) {
+    if (!v || !v.body) return;
+    if (e.kind === 'rat') {
+      const spd = Math.hypot(e.vx, e.vz);
+      if (e.clip === 'crouch') {
+        v.body.position.y = -0.1; v.body.scale.set(1.12, 0.72, 1.15); v.body.rotation.x = 0.2;
+      } else if (e.clip === 'lunge_bite') {
+        v.body.position.y = 0.05; v.body.scale.set(0.92, 0.95, 1.25); v.body.rotation.x = -0.25;
+      } else if (e.clip === 'flinch') {
+        v.body.position.y = 0.04; v.body.scale.set(1, 1, 1); v.body.rotation.x = -0.45;
+      } else {
+        v.body.position.y = spd > 0.5 ? Math.abs(Math.sin(timeSec * 16 + e.id)) * 0.07 : 0;
+        v.body.scale.set(1, 1, 1); v.body.rotation.x = 0;
+      }
+      if (v.tail) v.tail.rotation.y = Math.sin(timeSec * 10 + e.id) * 0.35;
+      if (v.legs) for (let i = 0; i < v.legs.length; i++) v.legs[i].rotation.x = spd > 0.5 ? Math.sin(timeSec * 18 + i * 1.6) * 0.6 : 0;
+    } else if (e.kind === 'soldier') {
+      const spd = Math.hypot(e.vx, e.vz);
+      if (e.clip === 'raise') {
+        const p = Math.min(1, e.aiT / 30);
+        v.body.rotation.x = 0.18 - p * 0.38;
+        v.armR.rotation.x = -2.65 * p; v.armL.rotation.x = -1.2 * p;
+      } else if (e.clip === 'swing') {
+        const p = Math.min(1, e.aiT / 6);
+        v.body.rotation.x = -0.2 + p * 0.75;
+        v.armR.rotation.x = -2.65 + p * 3.4; v.armL.rotation.x = -1.2 + p * 1.6;
+      } else if (e.clip === 'recover') {
+        v.body.rotation.x = 0.52;
+        v.armR.rotation.x = 0.65; v.armL.rotation.x = 0.35;
+      } else if (e.clip === 'flinch') {
+        v.body.rotation.x = -0.45; v.armR.rotation.x = -0.8; v.armL.rotation.x = -0.8;
+      } else {
+        const s = spd > 0.3 ? Math.sin(timeSec * 6.5 + e.id) : 0;
+        v.body.rotation.x = 0.24;
+        v.armR.rotation.x = 0.2 + s * 0.4; v.armL.rotation.x = 0.2 - s * 0.4;
+        v.legL.rotation.x = s * 0.55; v.legR.rotation.x = -s * 0.55;
+      }
+    } else {
+      v.body.rotation.x = e.stagger > 0 ? Math.sin(e.stagger * 0.7) * 0.35 : (e.launchT > 0 ? -0.45 : 0);
+      v.body.rotation.z = e.flash > 0 ? Math.sin(e.flash * 1.6) * 0.2 : 0;
+    }
+  }
+
   function makeModel(id, deps) {
     if (id === 'mdl_storm') return makeStorm(deps);
     if (id === 'mdl_dummy') return makeDummy(deps, false);
     if (id === 'mdl_dummy_heavy') return makeDummy(deps, true);
+    if (id === 'mdl_rat') return makeRat(deps);
+    if (id === 'mdl_soldier') return makeSoldier(deps);
     return makeDummy(deps, false);
   }
 
@@ -199,5 +315,5 @@ const Models = (function () {
     swim_stroke: (t, c) => ({ lean: 1.0, armL: -2.2 + c.p * 2.4, armR: -2.2 + c.p * 2.4, armLz: 0.6, armRz: -0.6 })
   };
 
-  return { ASSETS, TINT_DEF, TINT_PRESETS, POSE0, CLIPS, makeModel, paintSolid };
+  return { ASSETS, TINT_DEF, TINT_PRESETS, POSE0, CLIPS, makeModel, animateEntity, paintSolid };
 })();

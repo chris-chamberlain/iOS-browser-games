@@ -92,7 +92,7 @@ try {
   if (['M3', 'M4', 'M5'].includes(target)) {
     await ev('window.__NS.startColonnadeReplay()');
     const m3Done = await waitReplayDone(45);
-    const m3 = await ev('({ done: ' + m3Done + ', res: window.__NS.M3 && window.__NS.M3.encounter ? window.__NS.M3.encounter : null, calls: window.__NS.M.calls, tris: window.__NS.M.tris })');
+    const m3 = await ev('({ done: ' + m3Done + ', res: window.__NS.M3 && window.__NS.M3.encounter ? (({rec, ...rest}) => rest)(window.__NS.M3.encounter) : null, calls: window.__NS.M.calls, tris: window.__NS.M.tris })');
     assert('M3 Colonnade encounter replay', m3.done && m3.res && m3.res.browserPass && m3.calls <= 120 && m3.tris <= 45000, JSON.stringify(m3));
   }
 

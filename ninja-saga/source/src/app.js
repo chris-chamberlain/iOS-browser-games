@@ -24,7 +24,7 @@ const BTN = [
   { id: 'EAR', bit: Sim.B.EAR, r: 26, label: 'EAR', dx: 150, dy: 112 },
   { id: 'LCK', bit: Sim.B.LCK, r: 24, label: 'LCK', dx: 236, dy: 62 }
 ];
-const DEFAULT_WORLD = 'arena';
+const DEFAULT_WORLD = 'colonnade';
 
 /* ---------- math and utilities ---------- */
 function hex3(h) { const n = parseInt(h.slice(1), 16); return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
@@ -45,6 +45,7 @@ const CHK = {
 };
 const M1 = { reach: null, play: null, cbot: null, perf: null, camMin: 1e9, camClip: 0, lastClip: 0, pre: null, aaVerdict: '' };
 const M2 = { combat: null, perf: null, pre: null };
+const M3 = { encounter: null, pre: null };
 const TOUCH = { down: 0, maxSim: 0, slideAJ: 0, cancels: 0, edgeCancels: 0, violations: 0, testT0: 0, testEnd: 0, testMax: 0, edgeDrags: 0, edgeDowns: 0, minX0: 1e9, taps: 0, holds: 0, prevN: 0, prevB: 0, result: null };
 
 /* ---------- input ---------- */
@@ -314,7 +315,7 @@ const fieldDummyOut = new THREE.Mesh(fieldDummy.geometry, matOutline); fieldDumm
 // Dynamic world scene container (renders course, arena, etc. directly from Sim.getWorld)
 const worldGroup = new THREE.Group(); scene.add(worldGroup);
 const entityGroup = new THREE.Group(); scene.add(entityGroup);
-let worldParts = [], cutParts = [], breakMeshes = new Map(), hfGeo = null, entityViews = new Map();
+let worldParts = [], cutParts = [], breakMeshes = new Map(), lanternFlames = [], hfGeo = null, entityViews = new Map();
 
 function paintBox(geo, tag, i) {
   const n = geo.attributes.normal, a = geo.attributes.aCol;
@@ -347,33 +348,87 @@ paintLava();
 
 function clearGroup(g) { while (g.children.length) g.remove(g.children[0]); }
 
+// Merges an array of indexed/non-indexed BufferGeometries with position, normal, and aCol into a single static mesh (1 draw call per zone)
+function mergeGeos(geos) {
+  let vTot = 0, iTot = 0;
+  for (let g = 0; g < geos.length; g++) {
+    vTot += geos[g].attributes.position.count;
+    iTot += geos[g].index ? geos[g].index.count : geos[g].attributes.position.count;
+  }
+  const pos = new Float32Array(vTot * 3), nrm = new Float32Array(vTot * 3), col = new Float32Array(vTot * 3);
+  const idx = new Uint32Array(iTot);
+  let vOff = 0, iOff = 0;
+  for (let g = 0; g < geos.length; g++) {
+    const geo = geos[g], p = geo.attributes.position, n = geo.attributes.normal, c = geo.attributes.aCol;
+    const vc = p.count;
+    pos.set(p.array, vOff * 3); nrm.set(n.array, vOff * 3); col.set(c.array, vOff * 3);
+    if (geo.index) {
+      const ia = geo.index.array;
+      for (let k = 0; k < ia.length; k++) idx[iOff++] = ia[k] + vOff;
+    } else {
+      for (let k = 0; k < vc; k++) idx[iOff++] = k + vOff;
+    }
+    vOff += vc;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  out.setAttribute('aCol', new THREE.BufferAttribute(col, 3));
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
+
+let zoneGroups = new Map();
+function getZoneGroup(z) {
+  let g = zoneGroups.get(z);
+  if (!g) { g = new THREE.Group(); worldGroup.add(g); zoneGroups.set(z, g); }
+  return g;
+}
+
 function rebuildWorldScene(worldName) {
   clearGroup(worldGroup);
   clearGroup(entityGroup);
-  worldParts = []; cutParts = []; breakMeshes = new Map(); hfGeo = null; entityViews = new Map();
+  worldParts = []; cutParts = []; breakMeshes = new Map(); lanternFlames = []; hfGeo = null; entityViews = new Map(); zoneGroups = new Map();
   fieldGroup.visible = worldName === 'field';
   worldGroup.visible = worldName !== 'field';
   lavaMesh.visible = worldName !== 'field';
   if (worldName === 'field') return;
 
   const w = Sim.getWorld(worldName);
+  const staticByZone = new Map();
   w.boxes.forEach((b, i) => {
     const geo = colorGeom(new THREE.BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), '#808080', 'env');
+    paintBox(geo, b.tag, i);
     const cut = Sim.isCut(b);
-    const m = new THREE.Mesh(geo, cut ? cutMaterial() : matEnv);
-    m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
-    m.visible = !b.broken;
-    worldGroup.add(m);
-    worldParts.push({ geo, tag: b.tag, i }); paintBox(geo, b.tag, i);
-    if (cut) cutParts.push({ m, b, fade: 1 });
-    if (b.tag === 'breakable') {
-      breakMeshes.set(b.id, m);
-      // Glowing orange fissure cross on breakable wall so it reads clearly
-      const crack = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, 0.14, (b.z1 - b.z0) * 0.72), PAL.orange, 'env'), lavaMat);
-      crack.rotation.x = 0.42; m.add(crack);
-      const crack2 = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, 0.12, (b.z1 - b.z0) * 0.55), PAL.orange, 'env'), lavaMat);
-      crack2.rotation.x = -0.55; m.add(crack2);
+    const brk = b.tag === 'breakable';
+    const seal = b.tag === 'seal';
+    if (cut || brk || seal) {
+      const m = new THREE.Mesh(geo, cut ? cutMaterial() : matEnv);
+      m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+      m.visible = !b.broken;
+      getZoneGroup(b.zone || 0).add(m);
+      worldParts.push({ geo, tag: b.tag, i });
+      if (cut) cutParts.push({ m, b, fade: 1 });
+      if (brk || seal) {
+        breakMeshes.set(b.id, m);
+        if (brk) {
+          const crack = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, 0.14, (b.z1 - b.z0) * 0.72), PAL.orange, 'env'), lavaMat);
+          crack.rotation.x = 0.42; m.add(crack);
+          const crack2 = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, 0.12, (b.z1 - b.z0) * 0.55), PAL.orange, 'env'), lavaMat);
+          crack2.rotation.x = -0.55; m.add(crack2);
+        }
+      }
+    } else {
+      geo.translate((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+      const z = b.zone || 0;
+      let arr = staticByZone.get(z); if (!arr) { arr = []; staticByZone.set(z, arr); }
+      arr.push(geo);
     }
+  });
+  staticByZone.forEach((geos, z) => {
+    const merged = mergeGeos(geos);
+    getZoneGroup(z).add(new THREE.Mesh(merged, matEnv));
+    geos.forEach(g => g.dispose());
   });
 
   if (w.hf) {
@@ -384,27 +439,35 @@ function rebuildWorldScene(worldName) {
     for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) { const a = j * W1 + i; idx.push(a, a + W1, a + 1, a + 1, a + W1, a + W1 + 1); }
     hfGeo = new THREE.BufferGeometry(); hfGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); hfGeo.setIndex(idx); hfGeo.computeVertexNormals();
     hfGeo.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
-    worldGroup.add(new THREE.Mesh(hfGeo, matEnv));
+    getZoneGroup(w.hf.zone || 0).add(new THREE.Mesh(hfGeo, matEnv));
     paintHF();
   }
 
-  w.cps.forEach((c) => {
-    const g = new THREE.Group(); g.position.set(c.x, c.y, c.z - 2.6);
+  w.cps.forEach((c, idx) => {
+    const g = new THREE.Group(); g.position.set(c.x, c.y, c.lantern ? c.z : c.z - 2.6);
     const post = new THREE.Mesh(colorGeom(new THREE.CylinderGeometry(0.08, 0.1, 1.6, 6), '#2a2d2b', 'env'), matEnv); post.position.y = 0.8; g.add(post);
-    const lamp = new THREE.Mesh(colorGeom(new THREE.IcosahedronGeometry(0.22, 1), '#ffb23a', 'env'), matEnv); lamp.position.y = 1.75; g.add(lamp);
-    worldGroup.add(g);
+    const lamp = new THREE.Mesh(colorGeom(new THREE.IcosahedronGeometry(0.22, 1), '#5c4b3b', 'env'), matEnv); lamp.position.y = 1.75; g.add(lamp);
+    const flame = new THREE.Mesh(colorGeom(new THREE.ConeGeometry(0.2, 0.48, 6), PAL.orange, 'env'), lavaMat); flame.position.y = 2.05;
+    flame.visible = !c.lantern;
+    g.add(flame);
+    getZoneGroup(c.zone || 0).add(g);
+    lanternFlames.push({ idx, flame, lantern: !!c.lantern });
   });
 
-  // Build entity views for every entity in sim.entities
   syncEntityViews(0);
 }
 
+const _flashWhite = hex3('#ffffff');
+const _flashOrange = hex3('#ff9f1c');
+const _flashBlue = hex3('#3b8fe0');
+
 function syncEntityViews(alpha) {
+  const tSec = now() * 0.001;
   for (let i = 0; i < sim.entities.length; i++) {
     const e = sim.entities[i];
     let v = entityViews.get(e.id);
     if (!v) {
-      const mdlId = e.kind === 'dummy_heavy' ? 'mdl_dummy_heavy' : 'mdl_dummy';
+      const mdlId = 'mdl_' + e.kind;
       v = Models.makeModel(mdlId, { makeEnemyMat, matOutline, hexRGB, PAL, ROLE_FLAGS });
       entityGroup.add(v.root);
       entityViews.set(e.id, v);
@@ -413,18 +476,29 @@ function syncEntityViews(alpha) {
     if (!e.alive) continue;
     v.root.position.set(lerp(e.px, e.x, alpha), lerp(e.py, e.y, alpha), lerp(e.pz, e.z, alpha));
     v.root.rotation.y = e.pyaw + Sim.wrapPi(e.yaw - e.pyaw) * alpha;
-    v.mat.uniforms.uFlash.value = e.flash > 0 ? Math.min(1, e.flash / 4) : 0;
-    // Visual feedback for stagger / launch wobble
-    if (v.body) {
-      v.body.rotation.x = e.stagger > 0 ? Math.sin(e.stagger * 0.7) * 0.35 : (e.launchT > 0 ? -0.45 : 0);
-      v.body.rotation.z = e.flash > 0 ? Math.sin(e.flash * 1.6) * 0.2 : 0;
+    if (e.flash > 0) {
+      v.mat.uniforms.uFlashCol.value.copy(_flashWhite);
+      v.mat.uniforms.uFlash.value = Math.min(1, e.flash / 4);
+    } else if (e.teleFlash > 0) {
+      v.mat.uniforms.uFlashCol.value.copy(e.teleCol === '#3b8fe0' ? _flashBlue : _flashOrange);
+      v.mat.uniforms.uFlash.value = e.teleFlash * 0.55;
+    } else {
+      v.mat.uniforms.uFlash.value = 0;
     }
+    Models.animateEntity(v, e, tSec);
   }
-  // Sync breakable walls visibility
   breakMeshes.forEach((m, boxId) => {
     const b = sim.w.boxes[boxId];
     if (b) m.visible = !b.broken;
   });
+  for (let i = 0; i < lanternFlames.length; i++) {
+    const lf = lanternFlames[i];
+    if (lf.lantern) {
+      const lit = !!sim.lanternLit[lf.idx];
+      lf.flame.visible = lit;
+      if (lit) lf.flame.scale.setScalar(0.9 + Math.sin(tSec * 12 + lf.idx) * 0.14);
+    }
+  }
 }
 
 function segHitsBox(px, py, pz, qx, qy, qz, b, pad) {
@@ -569,8 +643,11 @@ function stepOnce() {
   if (rep.rec) rep.data.push({ sx: snap.sx, sy: snap.sy, bits: snap.bits, dx: snap.dx, dy: snap.dy });
   Sim.step(sim, snap);
   for (let i = 0; i < sim.events.length; i++) {
-    vfx.handleEvent(sim.events[i]);
-    audio.handleEvent(sim.events[i]);
+    const ev = sim.events[i];
+    vfx.handleEvent(ev);
+    audio.handleEvent(ev);
+    if (ev.type === 'death') triggerDeathFade();
+    if (ev.type === 'lantern' && ev.bed) audio.crossfadeBed(ev.bed);
   }
   if (sim.needles < TOUCH.prevN) TOUCH.prevN = sim.needles; if (sim.boulders < TOUCH.prevB) TOUCH.prevB = sim.boulders;
   if (!rep.play && !rep.bot && !rep.pilot && TOUCH.result === 'running') { TOUCH.taps += sim.needles - TOUCH.prevN; TOUCH.holds += sim.boulders - TOUCH.prevB; }
@@ -578,6 +655,13 @@ function stepOnce() {
   if (rep.pilot && sim.finishStep) Sim.reset(sim, 'course');
   if (rep.play && rep.i >= rep.data.length) finishReplay();
   else if (rep.bot && sim.step >= rep.botN) finishBot();
+}
+
+function triggerDeathFade() {
+  const f = $('#fade');
+  f.style.opacity = '1';
+  clearTimeout(triggerDeathFade.t);
+  triggerDeathFade.t = setTimeout(() => { f.style.opacity = '0'; }, 320);
 }
 
 function stopReplayModes() { rep.rec = rep.play = rep.bot = rep.pilot = rep.arenaStress = false; }
@@ -606,6 +690,14 @@ function finishReplay() {
     rep.status = 'combat replay ' + (ok ? 'PASS' : 'FAIL');
     finished('M2 Combat replay finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
   }
+  if (rep.kind === 'colonnade') {
+    const pre = M3.pre;
+    const same = h === pre.hash;
+    const ok = pre.pass && same && !sim.nan;
+    M3.encounter = Object.assign({}, pre, { same, browserPass: ok, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, calls: M.calls, tris: M.tris });
+    rep.status = 'colonnade replay ' + (ok ? 'PASS' : 'FAIL');
+    finished('M3 Colonnade encounter finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
+  }
   const ok = h === rep.recHash && !sim.nan && sim.respawns === 0 && rep.maxInt <= 50;
   CHK.replay = { kind: 'recorded', pass: ok, same: h === rep.recHash, nan: sim.nan, kill: sim.respawns, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.data.length };
   rep.status = 'replay ' + (ok ? 'PASS' : 'FAIL');
@@ -631,12 +723,19 @@ function startCombatReplay() {
   setWorld('arena');
   rep.kind = 'combat'; rep.data = M2.pre.rec; rep.recHash = M2.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'combat replay running'; closeOverlay();
 }
+function startColonnadeReplay() {
+  stopReplayModes();
+  M3.pre = Sim.runColonnadeTest();
+  setWorld('colonnade');
+  rep.kind = 'colonnade'; rep.data = M3.pre.rec; rep.recHash = M3.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'colonnade replay running'; closeOverlay();
+}
 function startArenaPerf() {
   stopReplayModes(); setWorld('arena'); floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0);
   rep.arenaStress = true; M2.perf = { t0: now(), done: false, sum: 0, n: 0, worst: 0, floorFrames: 0, fps: 0, pass: false }; M.rn = 0; closeOverlay();
 }
 function restartCourse() { stopReplayModes(); setWorld('course'); M1.lastClip = 0; closeOverlay(); }
 function restartArena() { stopReplayModes(); setWorld('arena'); closeOverlay(); }
+function restartColonnade() { stopReplayModes(); setWorld('colonnade'); closeOverlay(); }
 function measureReach() {
   toast('Measuring the jump arc. This takes a few seconds.');
   setTimeout(() => { const t0 = now(); M1.reach = Sim.measure(); M1.reach.ms = Math.round(now() - t0); renderOverlay(true); toast('Measured in ' + M1.reach.ms + ' ms: ' + (M1.reach.pass ? 'PASS' : 'FAIL') + '.'); }, 60);
@@ -851,6 +950,8 @@ function touchTicks() {
 
 function checkRows() {
   const R = [];
+  const m3e = M3.encounter;
+  R.push(['m3enc', 'M3 Colonnade encounter', m3e ? (m3e.browserPass ? 'PASS' : 'FAIL') : 'PENDING', m3e ? `rat tele ${m3e.ratTelegraph}f, soldier tele/rec ${m3e.soldierTelegraph}/${m3e.soldierRecover}f, invuln ${m3e.invulnObserved}f, stun ${m3e.heavyStunObserved}f, rats cleared ${m3e.ratsKilledByNeedle}/3, boulder stagger ${m3e.soldierStaggeredByBoulder}, persist ${m3e.persistAfterRespawnOk}, same ${m3e.same}, ${m3e.calls} draws, ${m3e.tris} tris` : '']);
   const mc = M2.combat;
   R.push(['m2combat', 'M2 Combat replay', mc ? (mc.browserPass ? 'PASS' : 'FAIL') : 'PENDING', mc ? `frames ${mc.framesOk}, combo dmg ${mc.d1Damage}/36, needle tap latency ${mc.needleTapLatency} steps, wall broken ${mc.wallBreakOk}, heavy stagger ${mc.heavyStaggered}, lock acq/cyc/rel ${mc.lockAcquireOk}/${mc.lockCycleOk}/${mc.lockReleaseOk}, same hash ${mc.same}, NaN ${mc.nan}` : '']);
   const mp = M2.perf;
@@ -919,11 +1020,12 @@ function renderOverlay(force) {
     const au = CHK.audio; reportText = buildReport();
     body = `<div class="scroll">
 <p class="intro"><b>Worlds.</b> Switch between active milestone testbeds.</p>
-<div class="row wrap"><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
-<div class="step">${badge('m2combat')} <b>M2-1 &middot; Combat feel replay</b><p>Runs deterministic frame-data verification for Jab, Cross, Finisher, Air strike, Dash strike, lock-on acquire/cycle/release, Earth Needle tap latency, Earth Boulder cracked-wall break and heavy stagger.</p>
+<div class="row wrap"><button data-act="colonnade">M3 Colonnade</button><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
+<div class="step">${badge('m3enc')} <b>M3-1 &middot; Colonnade encounter replay</b><p>Fights 2 Zombie Foot-Soldiers and 3 Plague Rats end to end. Checks exact telegraph frames (18f rat crouch, 30f soldier raise, 24f recover), Earth Needle rat clear, Earth Boulder soldier stagger, and defeated persistence after respawn.</p>
+<div class="row wrap"><button data-act="m3enc">Run M3 replay</button></div>${detail('m3enc')}</div>
+<div class="step">${badge('m2combat')} <b>M2-1 &middot; Combat feel replay</b><p>Verifies exact frame data for all 5 attacks, lock-on acquire/cycle/release, Earth Needle tap latency, Earth Boulder wall break and heavy stagger.</p>
 <div class="row wrap"><button data-act="m2combat">Run M2 replay</button></div>${detail('m2combat')}</div>
-<div class="step">${badge('m2perf')} <b>M2-2 &middot; Arena 60 fps</b><p>60 s combat stress test in Dummy Arena with 5 dummies and active combat particles.</p>
-<div class="row wrap"><button data-act="m2perf">Start 60 s test</button></div>${detail('m2perf')}</div>
+<div class="step">${badge('m2perf')} <b>M2-2 &middot; Arena 60 fps</b><div class="row wrap"><button data-act="m2perf">Start 60 s test</button></div>${detail('m2perf')}</div>
 <div class="step">${badge('reach')} <b>M1-1 &middot; Jump arc</b><div class="row wrap"><button data-act="reach">Measure</button></div>${detail('reach')}</div>
 <div class="step">${badge('cbot')} <b>M1-3 &middot; Course replay</b><div class="row wrap"><button data-act="creplay">Run course replay</button></div>${detail('cbot')}</div>
 <div class="step">${badge('cam')} <b>M1-4 &middot; Camera</b>${detail('cam')}</div>
@@ -980,6 +1082,8 @@ ov.addEventListener('pointerup', (e) => {
   if (b.dataset.reset) { const k = b.dataset.reset; PALNOW[k] = PALDEF[k]; PALAPPLY[k](PALDEF[k]); palSave(); renderOverlay(true); return; }
   const a = b.dataset.act;
   if (a === 'close') { closeOverlay(); return; }
+  else if (a === 'colonnade') restartColonnade();
+  else if (a === 'm3enc') startColonnadeReplay();
   else if (a === 'arena') restartArena();
   else if (a === 'field') { stopReplayModes(); setWorld('field'); closeOverlay(); }
   else if (a === 'm2combat') startCombatReplay();
@@ -1063,6 +1167,9 @@ function updateInfo(t) {
     h = `x ${Math.max(0, Math.round(sim.x))} m &middot; gaps ${g}/${sim.gapDone.length} &middot; falls ${sim.respawns} &middot; ${Math.floor(tm / 60)}:${String(Math.floor(tm % 60)).padStart(2, '0')}`;
   } else if (started && sim.world === 'arena') {
     h = `Arena &middot; hits ${sim.hitsLanded} &middot; walls broken ${sim.wallsBroken} &middot; lock ${sim.lock ? '#' + sim.lockId : 'off'} &middot; ${ANIM.clip}`;
+  } else if (started && sim.world === 'colonnade') {
+    const alive = sim.entities.filter(e => e.alive).length;
+    h = `Colonnade &middot; enemies ${alive}/${sim.entities.length} &middot; hp ${sim.hp} &middot; lantern ${sim.lanternLit[0] ? 'lit' : 'unlit'}`;
   }
   if (h !== infoLast) { infoLast = h; el.innerHTML = h; el.style.display = h ? 'block' : 'none'; }
 }
@@ -1144,8 +1251,8 @@ function boot() {
 }
 
 window.__NS = {
-  Sim, Models, VFX, AudioEng, M1, M2, TINTS, vfx, audio,
-  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf,
+  Sim, Models, VFX, AudioEng, M1, M2, M3, TINTS, vfx, audio,
+  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf, startColonnadeReplay,
   measureReach, courseRec, runCopyCheck, ANIM, openOverlay, closeOverlay, doCopy, buildReport,
   sim, CHK, TOUCH, M, owners, get started() { return started; }, P, startRenderTest, startBot, rep, ROLE_FLAGS, BTN, btnPos
 };

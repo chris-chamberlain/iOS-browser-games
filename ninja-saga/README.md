@@ -2,7 +2,7 @@
 
 3D action platformer for iPhone Safari, landscape. Built with Three.js (inlined, no CDN).
 
-Current build: M2-01 Combat feel (3-hit combo, air/dash strike, hitstop, Earth Needle/Boulder, cracked walls, lock-on, Dummy Arena).
+Current build: M3-01 Plague Rats, Zombie Foot-Soldiers, Colonnade encounter, lantern respawn and defeated-enemy persistence.
 
 Play: https://chris-chamberlain.github.io/ios-browser-games/ninja-saga/
 On iPhone, open the link in Safari, tap Share, Add to Home Screen, then launch from the icon for full screen.
