@@ -1,4 +1,4 @@
-/* ===== APP: Ninja Saga M0 sandbox. Sections follow the Technical Spec order. ===== */
+/* ===== APP: Ninja Saga runtime. Sections follow the Technical Spec order. ===== */
 (function () {
 'use strict';
 const BUILD = '__BUILD__';
@@ -9,9 +9,10 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 
 /* ---------- tuning tables ---------- */
-const PAL = { platTop: '#4b514a', platSide: '#2a302c', lava: '#8a2c0e', basalt: '#1f2421', cyan: '#00f5d4', orange: '#ff9f1c', teal: '#0f3d40', water: '#1c7c86', red: '#d62828', white: '#ffffff', ink: '#0b0d0c' };
+const PAL = { platTop: '#4b514a', platSide: '#2a302c', lava: '#8a2c0e', basalt: '#1f2421', cyan: '#00f5d4', orange: '#ff9f1c', teal: '#0f3d40', water: '#1c7c86', red: '#d62828', blue: '#3b8fe0', white: '#ffffff', ink: '#0b0d0c' };
 const PALDEF = { skyTop: PAL.teal, horizon: PAL.orange, fog: PAL.teal, ground: PAL.basalt, rim: '#ff9f1c', platTop: PAL.platTop, platSide: PAL.platSide, lava: PAL.lava };
 const PALNOW = Object.assign({}, PALDEF);
+const TINTS = Object.assign({}, Models.TINT_DEF);
 const LADDER = [1.5, 1.25, 1.0, 0.85];
 const PART_SCALE = [1, 1, 0.5, 0.25];
 const TUNE = { downMs: 18.5, upMs: 13.5, outlinePx: 3, fov: 55 };
@@ -23,26 +24,28 @@ const BTN = [
   { id: 'EAR', bit: Sim.B.EAR, r: 26, label: 'EAR', dx: 150, dy: 112 },
   { id: 'LCK', bit: Sim.B.LCK, r: 24, label: 'LCK', dx: 236, dy: 62 }
 ];
+const DEFAULT_WORLD = 'arena';
 
 /* ---------- math and utilities ---------- */
 function hex3(h) { const n = parseInt(h.slice(1), 16); return new THREE.Vector3(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); }
 function hexRGB(h) { const n = parseInt(h.slice(1), 16); return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; }
 let cosSeed = 1234567;
-function cosRand() { cosSeed = (cosSeed * 1664525 + 1013904223) >>> 0; return cosSeed / 4294967296; } // cosmetic generator, never used inside Sim
+function cosRand() { cosSeed = (cosSeed * 1664525 + 1013904223) >>> 0; return cosSeed / 4294967296; }
 function tryStore(fn, dflt) { try { return fn(); } catch (e) { return dflt; } }
 
 /* ---------- global state ---------- */
 let W = innerWidth, H = innerHeight;
 let started = false;
 const P = new Set(); // pause reasons: rot, vis, audio, gl
-const sim = Sim.create('course');
+const sim = Sim.create(DEFAULT_WORLD);
 const CHK = {
   sandbox: null, render: null, touch: null, audio: { fx: 0, hit: 0, music: 0, amb: 0, uw: 0, silent: [], decodeOk: null, state: '' },
   soak: null, orient: { portraitPauses: 0, resizesApplied: 0, resizesSeen: 0, last: '', lateFixes: 0, lowestH: 9999 },
   replay: null, ctxLost: 0, ctxRestored: 0, visHidden: 0, renderRuns: {}
 };
 const M1 = { reach: null, play: null, cbot: null, perf: null, camMin: 1e9, camClip: 0, lastClip: 0, pre: null, aaVerdict: '' };
-const TOUCH = { down: 0, maxSim: 0, slideAJ: 0, cancels: 0, edgeCancels: 0, violations: 0, testT0: 0, testEnd: 0, testMax: 0, edgeDrags: 0, edgeDowns: 0, minX0: 1e9, taps: 0, holds: 0, prevN: 0, prevB: 0, result: null, earthLast: '' };
+const M2 = { combat: null, perf: null, pre: null };
+const TOUCH = { down: 0, maxSim: 0, slideAJ: 0, cancels: 0, edgeCancels: 0, violations: 0, testT0: 0, testEnd: 0, testMax: 0, edgeDrags: 0, edgeDowns: 0, minX0: 1e9, taps: 0, holds: 0, prevN: 0, prevB: 0, result: null };
 
 /* ---------- input ---------- */
 const inEl = $('#in');
@@ -56,7 +59,7 @@ const btnEl = [];
 const dbgTaps = [];
 
 function readInsets() {
-  const p = $('#probe'); const cs = getComputedStyle(p);
+  const p = $('#probe'), cs = getComputedStyle(p);
   insets.t = parseFloat(cs.paddingTop) || 0; insets.r = parseFloat(cs.paddingRight) || 0;
   insets.b = parseFloat(cs.paddingBottom) || 0; insets.l = parseFloat(cs.paddingLeft) || 0;
 }
@@ -71,11 +74,12 @@ function layoutControls() {
     e.style.left = btnPos[i].x - b.r + 'px'; e.style.top = btnPos[i].y - b.r + 'px';
   });
   const hb = $('#hp'); hb.style.left = mL + 'px';
-  UI.edge = Math.max(72, insets.l + 25); // wide enough to catch a thumb that starts beside the notch
+  const br = $('#breath'); br.style.left = mL + 'px';
+  UI.edge = Math.max(72, insets.l + 25);
 }
 function buildControls() {
   const hud = $('#hud');
-  BTN.forEach((b, i) => {
+  BTN.forEach((b) => {
     const e = document.createElement('div'); e.className = 'btn'; e.textContent = b.label; hud.appendChild(e); btnEl.push(e);
   });
 }
@@ -117,7 +121,6 @@ function onDown(e) {
   e.preventDefault();
   const x = e.clientX, y = e.clientY, t = now();
   if (!started) return;
-  // five taps within 2 s on the top center toggle the debug overlay
   if (y < 56 && Math.abs(x - W / 2) < 90) {
     dbgTaps.push(t); while (dbgTaps.length && t - dbgTaps[0] > 2000) dbgTaps.shift();
     if (dbgTaps.length >= 5) { dbgTaps.length = 0; toggleOverlay(); }
@@ -131,7 +134,7 @@ function onDown(e) {
   else if (x < UI.edge) o = { kind: 'edge', x, y, x0: x, y0: y };
   else if (x < W * UI.stickZoneFrac) o = { kind: 'stick', ox: x, oy: y, x, y, x0: x, y0: y };
   else o = { kind: 'cam', x, y, x0: x, y0: y };
-  try { inEl.setPointerCapture(e.pointerId); } catch (er) { /* sandbox may refuse */ }
+  try { inEl.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
   owners.set(e.pointerId, o);
   TOUCH.down++; TOUCH.maxSim = Math.max(TOUCH.maxSim, owners.size);
   if (TOUCH.result === 'running') TOUCH.testMax = Math.max(TOUCH.testMax, owners.size);
@@ -182,7 +185,7 @@ inEl.addEventListener('pointercancel', onCancel);
 document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('.scroll')) e.preventDefault(); }, { passive: false });
 
 /* ---------- renderer, materials and scene ---------- */
-let renderer = null, canvas = null, aaOn = false;
+let renderer = null, canvas = null, aaOn = true;
 const stage = $('#stage');
 const camera = new THREE.PerspectiveCamera(TUNE.fov, W / H, 0.1, 300);
 const scene = new THREE.Scene();
@@ -200,7 +203,7 @@ function makeRenderer(aa) {
   aaOn = aa;
 }
 
-const U = { // shared uniforms
+const U = {
   uKeyDir: { value: new THREE.Vector3(-0.45, 0.75, 0.5).normalize() },
   uKeyCol: { value: hex3('#ffd9a0') }, uSky: { value: hex3('#2a7a80') }, uGround: { value: hex3('#2b1c14') },
   uRim: { value: hex3('#ff9f1c') }, uFogCol: { value: hex3(PAL.teal) },
@@ -212,13 +215,14 @@ void main(){ vec4 wp=modelMatrix*vec4(position,1.0); vW=wp.xyz; vN=normalize(mat
  vec4 mv=viewMatrix*wp; vD=-mv.z; gl_Position=projectionMatrix*mv; }`;
 const FRAG_TOON = `
 precision highp float;
-uniform vec3 uKeyDir,uKeyCol,uSky,uGround,uRim,uFogCol; uniform float uSteps,uFogNear,uFogFar,uRimAmt;
+uniform vec3 uKeyDir,uKeyCol,uSky,uGround,uRim,uFogCol,uFlashCol; uniform float uSteps,uFogNear,uFogFar,uRimAmt,uFlash;
 varying vec3 vN; varying vec3 vCol; varying vec3 vW; varying float vD;
 void main(){ vec3 n=normalize(vN); float ndl=dot(n,uKeyDir)*0.5+0.5;
  float band=min(floor(ndl*uSteps),uSteps-1.0)/(uSteps-1.0); float lit=mix(0.32,1.0,band);
  vec3 hemi=mix(uGround,uSky,n.y*0.5+0.5); vec3 v=normalize(cameraPosition-vW);
  float rim=smoothstep(0.62,0.92,1.0-max(dot(n,v),0.0))*step(0.35,ndl);
  vec3 col=vCol*(uKeyCol*lit*0.85+hemi*0.4)+uRim*rim*uRimAmt;
+ col=mix(col,uFlashCol,uFlash);
  float f=clamp((vD-uFogNear)/(uFogFar-uFogNear),0.0,1.0); gl_FragColor=vec4(mix(col,uFogCol,f),1.0); }`;
 const VERT_OUT = `
 uniform float uPx,uTan; varying float vD;
@@ -228,17 +232,23 @@ const FRAG_OUT = `
 precision highp float; uniform vec3 uInk,uFogCol; uniform float uFogNear,uFogFar; varying float vD;
 void main(){ float f=clamp((vD-uFogNear)/(uFogFar-uFogNear),0.0,1.0); gl_FragColor=vec4(mix(uInk,uFogCol,f),1.0); }`;
 const OUT_U = { uPx: { value: TUNE.outlinePx }, uTan: { value: Math.tan(TUNE.fov * Math.PI / 360) }, uInk: { value: hex3(PAL.ink) }, uFogCol: U.uFogCol, uFogNear: U.uFogNear, uFogFar: U.uFogFar };
-// Material factory. The role argument lets the debug build flag cyan on anything except Storm and UI.
+
 const ROLE_FLAGS = [];
 function toonMaterial(role, steps, rimAmt) {
-  const m = new THREE.ShaderMaterial({ vertexShader: VERT_TOON, fragmentShader: FRAG_TOON, uniforms: Object.assign({ uSteps: { value: steps }, uRimAmt: { value: rimAmt } }, U) });
+  const m = new THREE.ShaderMaterial({
+    vertexShader: VERT_TOON, fragmentShader: FRAG_TOON,
+    uniforms: Object.assign({ uSteps: { value: steps }, uRimAmt: { value: rimAmt }, uFlash: { value: 0 }, uFlashCol: { value: hex3(PAL.white) } }, U)
+  });
   m.userData.role = role; return m;
 }
 const matChar = toonMaterial('storm', 3, 0.45), matEnv = toonMaterial('env', 4, 0.08), matEnemy = toonMaterial('enemy', 3, 0.3);
-// Cutaway material for boxes tagged camwall: same toon shading with an alpha uniform, faded when the box sits between the camera and Storm.
+function makeEnemyMat() { return toonMaterial('enemy', 3, 0.3); }
 const FRAG_CUT = FRAG_TOON.replace('uniform vec3 uKeyDir', 'uniform float uFade; uniform vec3 uKeyDir').replace('mix(col,uFogCol,f),1.0)', 'mix(col,uFogCol,f),uFade)');
 function cutMaterial() {
-  const m = new THREE.ShaderMaterial({ vertexShader: VERT_TOON, fragmentShader: FRAG_CUT, transparent: true, uniforms: Object.assign({ uSteps: { value: 4 }, uRimAmt: { value: 0.08 }, uFade: { value: 1 } }, U) });
+  const m = new THREE.ShaderMaterial({
+    vertexShader: VERT_TOON, fragmentShader: FRAG_CUT, transparent: true,
+    uniforms: Object.assign({ uSteps: { value: 4 }, uRimAmt: { value: 0.08 }, uFade: { value: 1 }, uFlash: { value: 0 }, uFlashCol: { value: hex3(PAL.white) } }, U)
+  });
   m.userData.role = 'env'; return m;
 }
 const CUT_ALPHA = 0.18;
@@ -250,7 +260,7 @@ function colorGeom(geo, hex, role) {
   geo.setAttribute('aCol', new THREE.BufferAttribute(a, 3)); return geo;
 }
 
-// sky dome with painterly clouds drawn once to a 512 by 256 canvas
+// Sky dome with painterly clouds
 function makeCloudTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256; const g = c.getContext('2d');
   g.clearRect(0, 0, 512, 256);
@@ -275,7 +285,7 @@ const skyMat = new THREE.ShaderMaterial({
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(200, 24, 12), skyMat); sky.frustumCulled = false; sky.renderOrder = -10; scene.add(sky);
 
-// ground and pillars
+// M0 field scene
 const groundR = [];
 function fillGround(g, baseHex) {
   const n = g.attributes.position.count, a = new Float32Array(n * 3), b = hexRGB(baseHex), o = hexRGB(PAL.orange);
@@ -297,29 +307,126 @@ for (let i = 0; i < 12; i++) {
   const h = 2 + cosRand() * 5, m = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(1.4, h, 1.4), i % 3 ? '#2d332f' : '#3a322c', 'env'), matEnv);
   m.position.set(-30 + i * 6 + cosRand() * 3, h / 2, -9 - cosRand() * 8); fieldGroup.add(m);
 }
-const dummy = new THREE.Mesh(colorGeom(new THREE.CylinderGeometry(0.5, 0.5, 1.8, 12), '#6b3f2a', 'enemy'), matEnemy);
-dummy.position.set(6, 0.9, -3); fieldGroup.add(dummy);
-const dummyOut = new THREE.Mesh(dummy.geometry, matOutline); dummyOut.position.copy(dummy.position); fieldGroup.add(dummyOut);
+const fieldDummy = new THREE.Mesh(colorGeom(new THREE.CylinderGeometry(0.5, 0.5, 1.8, 12), '#6b3f2a', 'enemy'), matEnemy);
+fieldDummy.position.set(6, 0.9, -3); fieldGroup.add(fieldDummy);
+const fieldDummyOut = new THREE.Mesh(fieldDummy.geometry, matOutline); fieldDummyOut.position.copy(fieldDummy.position); fieldGroup.add(fieldDummyOut);
 
+// Dynamic world scene container (renders course, arena, etc. directly from Sim.getWorld)
+const worldGroup = new THREE.Group(); scene.add(worldGroup);
+const entityGroup = new THREE.Group(); scene.add(entityGroup);
+let worldParts = [], cutParts = [], breakMeshes = new Map(), hfGeo = null, entityViews = new Map();
 
-// M1 course: boxes and the heightfield come from the Sim world, so what you see is what collides
-const courseGroup = new THREE.Group(); scene.add(courseGroup);
-const courseW = Sim.getWorld('course');
-const courseParts = [], cutParts = [];
 function paintBox(geo, tag, i) {
-  const n = geo.attributes.normal, a = geo.attributes.aCol, top = hexRGB(tag === 'yard' ? PALNOW.ground : PALNOW.platTop), side = hexRGB(tag === 'camwall' || tag === 'wall' ? '#1b1f1c' : PALNOW.platSide);
+  const n = geo.attributes.normal, a = geo.attributes.aCol;
+  let topHex = tag === 'yard' ? PALNOW.ground : PALNOW.platTop;
+  let sideHex = tag === 'camwall' || tag === 'wall' ? '#1b1f1c' : PALNOW.platSide;
+  if (tag === 'breakable') { topHex = '#594230'; sideHex = '#423024'; }
+  else if (tag === 'pillar') { topHex = '#383d3a'; sideHex = '#232825'; }
+  const top = hexRGB(topHex), side = hexRGB(sideHex), crack = hexRGB(PAL.orange);
   const k = 0.92 + (i % 3) * 0.06;
-  for (let v = 0; v < n.count; v++) { const c = n.getY(v) > 0.5 ? top : side; a.setXYZ(v, c[0] * k, c[1] * k, c[2] * k); }
+  for (let v = 0; v < n.count; v++) {
+    const c = n.getY(v) > 0.5 ? top : side;
+    if (tag === 'breakable' && (v % 5 === 0)) a.setXYZ(v, c[0] * 0.6 + crack[0] * 0.45, c[1] * 0.6 + crack[1] * 0.45, c[2] * 0.6 + crack[2] * 0.45);
+    else a.setXYZ(v, c[0] * k, c[1] * k, c[2] * k);
+  }
   a.needsUpdate = true;
 }
-courseW.boxes.forEach((b, i) => {
-  const geo = colorGeom(new THREE.BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), '#808080', 'env');
-  const cut = Sim.isCut(b);
-  const m = new THREE.Mesh(geo, cut ? cutMaterial() : matEnv); m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2); courseGroup.add(m);
-  courseParts.push({ geo, tag: b.tag, i }); paintBox(geo, b.tag, i);
-  if (cut) cutParts.push({ m, b, fade: 1 });
-});
-// Fades each cutaway box while it blocks the line from the camera to Storm (segment against the box padded by pad).
+
+function paintHF() {
+  if (!hfGeo) return;
+  const n = hfGeo.attributes.normal, a = hfGeo.attributes.aCol, b = hexRGB(PALNOW.ground);
+  for (let v = 0; v < n.count; v++) { const k = 0.7 + 0.5 * n.getY(v); a.setXYZ(v, b[0] * k, b[1] * k, b[2] * k); }
+  a.needsUpdate = true;
+}
+
+const lavaMat = toonMaterial('env', 2, 0);
+const lavaGeo = new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2);
+const lavaMesh = new THREE.Mesh(colorGeom(lavaGeo, PAL.lava, 'env'), lavaMat); lavaMesh.position.y = -19; scene.add(lavaMesh);
+function paintLava() { const c = hexRGB(PALNOW.lava), a = lavaGeo.attributes.aCol; for (let v = 0; v < a.count; v++) a.setXYZ(v, c[0], c[1], c[2]); a.needsUpdate = true; }
+paintLava();
+
+function clearGroup(g) { while (g.children.length) g.remove(g.children[0]); }
+
+function rebuildWorldScene(worldName) {
+  clearGroup(worldGroup);
+  clearGroup(entityGroup);
+  worldParts = []; cutParts = []; breakMeshes = new Map(); hfGeo = null; entityViews = new Map();
+  fieldGroup.visible = worldName === 'field';
+  worldGroup.visible = worldName !== 'field';
+  lavaMesh.visible = worldName !== 'field';
+  if (worldName === 'field') return;
+
+  const w = Sim.getWorld(worldName);
+  w.boxes.forEach((b, i) => {
+    const geo = colorGeom(new THREE.BoxGeometry(b.x1 - b.x0, b.y1 - b.y0, b.z1 - b.z0), '#808080', 'env');
+    const cut = Sim.isCut(b);
+    const m = new THREE.Mesh(geo, cut ? cutMaterial() : matEnv);
+    m.position.set((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, (b.z0 + b.z1) / 2);
+    m.visible = !b.broken;
+    worldGroup.add(m);
+    worldParts.push({ geo, tag: b.tag, i }); paintBox(geo, b.tag, i);
+    if (cut) cutParts.push({ m, b, fade: 1 });
+    if (b.tag === 'breakable') {
+      breakMeshes.set(b.id, m);
+      // Glowing orange fissure cross on breakable wall so it reads clearly
+      const crack = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, 0.14, (b.z1 - b.z0) * 0.72), PAL.orange, 'env'), lavaMat);
+      crack.rotation.x = 0.42; m.add(crack);
+      const crack2 = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(b.x1 - b.x0 + 0.08, 0.12, (b.z1 - b.z0) * 0.55), PAL.orange, 'env'), lavaMat);
+      crack2.rotation.x = -0.55; m.add(crack2);
+    }
+  });
+
+  if (w.hf) {
+    const hf = w.hf, W1 = hf.nx + 1, pos = new Float32Array(W1 * (hf.nz + 1) * 3), idx = [];
+    for (let j = 0; j <= hf.nz; j++) for (let i = 0; i <= hf.nx; i++) {
+      const k = (j * W1 + i) * 3; pos[k] = hf.x0 + i * hf.cell; pos[k + 1] = hf.h[j * W1 + i]; pos[k + 2] = hf.z0 + j * hf.cell;
+    }
+    for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) { const a = j * W1 + i; idx.push(a, a + W1, a + 1, a + 1, a + W1, a + W1 + 1); }
+    hfGeo = new THREE.BufferGeometry(); hfGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); hfGeo.setIndex(idx); hfGeo.computeVertexNormals();
+    hfGeo.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
+    worldGroup.add(new THREE.Mesh(hfGeo, matEnv));
+    paintHF();
+  }
+
+  w.cps.forEach((c) => {
+    const g = new THREE.Group(); g.position.set(c.x, c.y, c.z - 2.6);
+    const post = new THREE.Mesh(colorGeom(new THREE.CylinderGeometry(0.08, 0.1, 1.6, 6), '#2a2d2b', 'env'), matEnv); post.position.y = 0.8; g.add(post);
+    const lamp = new THREE.Mesh(colorGeom(new THREE.IcosahedronGeometry(0.22, 1), '#ffb23a', 'env'), matEnv); lamp.position.y = 1.75; g.add(lamp);
+    worldGroup.add(g);
+  });
+
+  // Build entity views for every entity in sim.entities
+  syncEntityViews(0);
+}
+
+function syncEntityViews(alpha) {
+  for (let i = 0; i < sim.entities.length; i++) {
+    const e = sim.entities[i];
+    let v = entityViews.get(e.id);
+    if (!v) {
+      const mdlId = e.kind === 'dummy_heavy' ? 'mdl_dummy_heavy' : 'mdl_dummy';
+      v = Models.makeModel(mdlId, { makeEnemyMat, matOutline, hexRGB, PAL, ROLE_FLAGS });
+      entityGroup.add(v.root);
+      entityViews.set(e.id, v);
+    }
+    v.root.visible = e.alive;
+    if (!e.alive) continue;
+    v.root.position.set(lerp(e.px, e.x, alpha), lerp(e.py, e.y, alpha), lerp(e.pz, e.z, alpha));
+    v.root.rotation.y = e.pyaw + Sim.wrapPi(e.yaw - e.pyaw) * alpha;
+    v.mat.uniforms.uFlash.value = e.flash > 0 ? Math.min(1, e.flash / 4) : 0;
+    // Visual feedback for stagger / launch wobble
+    if (v.body) {
+      v.body.rotation.x = e.stagger > 0 ? Math.sin(e.stagger * 0.7) * 0.35 : (e.launchT > 0 ? -0.45 : 0);
+      v.body.rotation.z = e.flash > 0 ? Math.sin(e.flash * 1.6) * 0.2 : 0;
+    }
+  }
+  // Sync breakable walls visibility
+  breakMeshes.forEach((m, boxId) => {
+    const b = sim.w.boxes[boxId];
+    if (b) m.visible = !b.broken;
+  });
+}
+
 function segHitsBox(px, py, pz, qx, qy, qz, b, pad) {
   let t0 = 0, t1 = 1; const o = [px, py, pz], d = [qx - px, qy - py, qz - pz], lo = [b.x0 - pad, b.y0 - pad, b.z0 - pad], hi = [b.x1 + pad, b.y1 + pad, b.z1 + pad];
   for (let a = 0; a < 3; a++) {
@@ -338,101 +445,33 @@ function updateCutaways(dt) {
     c.m.material.uniforms.uFade.value = c.fade; c.m.material.depthWrite = c.fade > 0.99;
   }
 }
-let hfGeo = null;
-(function () {
-  const hf = courseW.hf; if (!hf) return;
-  const W1 = hf.nx + 1, pos = new Float32Array(W1 * (hf.nz + 1) * 3), idx = [];
-  for (let j = 0; j <= hf.nz; j++) for (let i = 0; i <= hf.nx; i++) { const k = (j * W1 + i) * 3; pos[k] = hf.x0 + i * hf.cell; pos[k + 1] = hf.h[j * W1 + i]; pos[k + 2] = hf.z0 + j * hf.cell; }
-  for (let j = 0; j < hf.nz; j++) for (let i = 0; i < hf.nx; i++) { const a = j * W1 + i; idx.push(a, a + W1, a + 1, a + 1, a + W1, a + W1 + 1); }
-  hfGeo = new THREE.BufferGeometry(); hfGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); hfGeo.setIndex(idx); hfGeo.computeVertexNormals();
-  hfGeo.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
-  courseGroup.add(new THREE.Mesh(hfGeo, matEnv));
-})();
-function paintHF() {
-  if (!hfGeo) return;
-  const n = hfGeo.attributes.normal, a = hfGeo.attributes.aCol, b = hexRGB(PALNOW.ground);
-  for (let v = 0; v < n.count; v++) { const k = 0.7 + 0.5 * n.getY(v); a.setXYZ(v, b[0] * k, b[1] * k, b[2] * k); }
-  a.needsUpdate = true;
-}
-const lavaMat = toonMaterial('env', 2, 0);
-const lavaGeo = new THREE.PlaneGeometry(700, 700).rotateX(-Math.PI / 2);
-const lavaMesh = new THREE.Mesh(colorGeom(lavaGeo, PAL.lava, 'env'), lavaMat); lavaMesh.position.y = -19; courseGroup.add(lavaMesh);
-function paintLava() { const c = hexRGB(PALNOW.lava), a = lavaGeo.attributes.aCol; for (let v = 0; v < a.count; v++) a.setXYZ(v, c[0], c[1], c[2]); a.needsUpdate = true; }
-paintHF(); paintLava();
-const lanterns = [];
-courseW.cps.forEach((c) => {
-  const g = new THREE.Group(); g.position.set(c.x, c.y, -2.6);
-  const post = new THREE.Mesh(colorGeom(new THREE.CylinderGeometry(0.08, 0.1, 1.6, 6), '#2a2d2b', 'env'), matEnv); post.position.y = 0.8; g.add(post);
-  const lamp = new THREE.Mesh(colorGeom(new THREE.IcosahedronGeometry(0.22, 1), '#ffb23a', 'env'), matEnv); lamp.position.y = 1.75; g.add(lamp);
-  courseGroup.add(g); lanterns.push(lamp);
-});
 
-// stress group: 100 spheres, about 98k triangles, frustum culling off so the load is constant
+// M0 stress group (~98k tris, 120 draw calls)
 const stress = new THREE.Group(); stress.visible = false; scene.add(stress);
 for (let i = 0; i < 100; i++) {
   const m = new THREE.Mesh(colorGeom(new THREE.IcosahedronGeometry(0.6, 6), i % 4 === 0 ? '#5a3a24' : '#3a403c', 'env'), matEnv);
   m.position.set(-8 + (i % 10) * 1.8, 0.7 + (Math.floor(i / 10) % 3) * 0.15, -4 - Math.floor(i / 10) * 1.8); m.frustumCulled = false; stress.add(m);
 }
-
-for (let i = 0; i < 8; i++) { // brings the stress scene to about 120 draw calls
+for (let i = 0; i < 8; i++) {
   const m = new THREE.Mesh(colorGeom(new THREE.BoxGeometry(0.8, 1.2 + i * 0.2, 0.8), '#3a322c', 'env'), matEnv);
   m.position.set(-10 + i * 3, 0.6 + i * 0.1, -22); m.frustumCulled = false; stress.add(m);
 }
 
-// Storm: procedural rig with the final clip names. Uploaded GLB files replace the meshes later and keep the clip names.
-const storm = new THREE.Group(); scene.add(storm);
-const RIG = {};
-function rigPart(geo, hex, parent, x, y, z, outline) {
-  const m = new THREE.Mesh(colorGeom(geo, hex, 'storm'), matChar); m.position.set(x, y, z); parent.add(m);
-  if (outline !== false) m.add(new THREE.Mesh(geo, matOutline));
-  return m;
-}
-(function buildStorm() {
-  RIG.hips = new THREE.Group(); RIG.hips.position.y = 0.92; storm.add(RIG.hips);
-  RIG.body = new THREE.Group(); RIG.hips.add(RIG.body);
-  rigPart(new THREE.CapsuleGeometry(0.24, 0.4, 4, 12), '#2b302d', RIG.body, 0, 0.38, 0);
-  const belt = rigPart(new THREE.TorusGeometry(0.255, 0.04, 6, 16), PAL.cyan, RIG.body, 0, 0.08, 0, false); belt.rotation.x = Math.PI / 2;
-  RIG.head = new THREE.Group(); RIG.head.position.set(0, 0.98, 0); RIG.body.add(RIG.head);
-  rigPart(new THREE.SphereGeometry(0.19, 12, 10), '#c9a98c', RIG.head, 0, 0, 0);
-  rigPart(new THREE.BoxGeometry(0.3, 0.07, 0.1), '#1b1e1c', RIG.head, 0, 0.02, 0.15, false);
-  for (let i = 0; i < 5; i++) {
-    const a = (i - 2) * 0.55, h = rigPart(new THREE.ConeGeometry(0.075, 0.34, 6), '#f4f4f0', RIG.head, Math.sin(a) * 0.14, 0.16, -0.1 - Math.cos(a) * 0.04, false);
-    h.rotation.set(-0.95, 0, -a * 0.6);
-  }
-  RIG.scarf = new THREE.Group(); RIG.scarf.position.set(0, 0.72, 0); RIG.body.add(RIG.scarf);
-  const ring = rigPart(new THREE.TorusGeometry(0.25, 0.07, 8, 16), PAL.red, RIG.scarf, 0, 0, 0, false); ring.rotation.x = Math.PI / 2;
-  RIG.tail = new THREE.Group(); RIG.tail.position.set(0, 0, -0.2); RIG.scarf.add(RIG.tail);
-  RIG.segs = []; let par = RIG.tail;
-  for (let i = 0; i < 4; i++) {
-    const g = new THREE.Group(); g.position.z = i ? -0.22 : 0; par.add(g); rigPart(new THREE.BoxGeometry(0.13, 0.025, 0.22), PAL.red, g, 0, 0, -0.11, false); RIG.segs.push(g); par = g;
-  }
-  const limb = (r, len) => new THREE.CapsuleGeometry(r, len, 4, 8);
-  RIG.armL = new THREE.Group(); RIG.armL.position.set(0.31, 0.64, 0); RIG.body.add(RIG.armL); rigPart(limb(0.075, 0.36), '#2b302d', RIG.armL, 0, -0.26, 0);
-  RIG.armR = new THREE.Group(); RIG.armR.position.set(-0.31, 0.64, 0); RIG.body.add(RIG.armR); rigPart(limb(0.075, 0.36), '#2b302d', RIG.armR, 0, -0.26, 0);
-  RIG.legL = new THREE.Group(); RIG.legL.position.set(0.13, -0.02, 0); RIG.body.add(RIG.legL); rigPart(limb(0.1, 0.62), '#1f2421', RIG.legL, 0, -0.43, 0);
-  RIG.legR = new THREE.Group(); RIG.legR.position.set(-0.13, -0.02, 0); RIG.body.add(RIG.legR); rigPart(limb(0.1, 0.62), '#1f2421', RIG.legR, 0, -0.43, 0);
-})();
-// Clip table. Each entry returns a target pose; the rig blends toward it. Clips not used yet are listed so the names exist.
-const POSE0 = { lean: 0, bob: 0, flip: 0, roll: 0, armL: 0, armR: 0, armLz: 0.1, armRz: -0.1, legL: 0, legR: 0, head: 0 };
-const POSE = Object.assign({}, POSE0);
-const CLIPS = {
-  idle_loop: (t) => { const b = Math.sin(t * 2.2); return { lean: 0.03, bob: b * 0.012, armL: 0.1 + b * 0.05, armR: 0.1 + b * 0.05, armLz: 0.14, armRz: -0.14 }; },
-  run_loop: (t, c) => { const s = Math.sin(c.ph), k = Math.min(1, c.speed / 7); return { lean: 0.28 * k, bob: Math.abs(Math.cos(c.ph)) * 0.05 - 0.03, armL: -s * 1.0 * k, armR: s * 1.0 * k, legL: s * 1.0 * k, legR: -s * 1.0 * k, head: -0.1 * k }; },
-  jump: (t, c) => ({ lean: -0.05, armL: -2.5, armR: -2.5, armLz: 0.25, armRz: -0.25, legL: 0.5, legR: -0.25, bob: 0.03 }),
-  fall_loop: (t) => ({ lean: -0.08, armL: -1.2 + Math.sin(t * 9) * 0.12, armR: -1.2 - Math.sin(t * 9) * 0.12, armLz: 0.6, armRz: -0.6, legL: 0.4, legR: -0.35 }),
-  land: (t, c) => ({ lean: 0.3, bob: -0.2 * Math.sin(Math.PI * c.p), armL: -0.6, armR: -0.6, armLz: 0.3, armRz: -0.3, legL: -0.8, legR: -0.8 }),
-  double_jump: (t, c) => ({ flip: c.p * Math.PI * 2, armL: -0.9, armR: -0.9, armLz: 0.2, armRz: -0.2, legL: -1.1, legR: -1.1, bob: 0.1 * Math.sin(Math.PI * c.p) }),
-  dash: () => ({ lean: 0.9, bob: -0.1, armL: 1.3, armR: 1.3, armLz: 0.1, armRz: -0.1, legL: -0.9, legR: 0.85, head: -0.35 }),
-  air_dash: () => ({ lean: 1.35, armL: 1.6, armR: 1.6, armLz: 0.1, armRz: -0.1, legL: 0.5, legR: 0.6, head: -0.5 }),
-  wall_run_loop: (t, c) => { const s = Math.sin(c.ph * 1.3); return { lean: 0.2, roll: c.wallSide * 0.5, armL: -s * 0.8, armR: s * 0.8, armLz: c.wallSide > 0 ? 0.2 : 1.1, armRz: c.wallSide > 0 ? -1.1 : -0.2, legL: s * 1.1, legR: -s * 1.1 }; },
-  wall_kick: (t, c) => ({ lean: -0.3, armL: -1.6, armR: -1.6, armLz: 0.8, armRz: -0.8, legL: 0.9, legR: -0.9, roll: -c.wallSide * 0.25 }),
-  cast_needle: null, cast_boulder: null, hit_light: null, hit_heavy: null, swim_loop: null, swim_stroke: null
-};
+// Storm rig via makeModel('mdl_storm')
+const RIG = Models.makeModel('mdl_storm', { matChar, matOutline, hexRGB, PAL, ROLE_FLAGS });
+const storm = RIG.root; scene.add(storm);
+const POSE = Object.assign({}, Models.POSE0);
 const ANIM = { clip: 'idle_loop', t: 0, ph: 0 };
+const CLIP_LEN = { jump: 0.22, land: 0.18, double_jump: 0.36, wall_kick: 0.2, cast_needle: 0.12 };
+
 function pickClip(s) {
   const since = (ev) => (s.step - ev) / 60;
+  if (s.boulderCharging) return 'cast_boulder';
+  if (s.needleCast > 0) return 'cast_needle';
+  if (s.atkKind) return s.atkKind;
   if (s.wallRun > 0) return 'wall_run_loop';
   if (s.dash > 0) return s.grounded ? 'dash' : 'air_dash';
+  if (s.inWater) return 'swim_loop';
   if (!s.grounded) {
     if (since(s.evKick) < 0.2) return 'wall_kick';
     if (since(s.evDJump) < 0.36) return 'double_jump';
@@ -442,147 +481,53 @@ function pickClip(s) {
   if (since(s.evLand) < 0.18) return 'land';
   return Math.hypot(s.vx, s.vz) > 0.6 ? 'run_loop' : 'idle_loop';
 }
-const CLIP_LEN = { jump: 0.22, land: 0.18, double_jump: 0.36, wall_kick: 0.2 };
-function animateStorm(dt, alpha) {
+
+function animateStorm(dt) {
   const s = sim, speed = Math.hypot(s.vx, s.vz), name = pickClip(s);
-  if (name !== ANIM.clip) { ANIM.clip = name; ANIM.t = 0; } else ANIM.t += dt;
-  ANIM.ph += dt * (5 + speed * 1.1);
+  if (name !== ANIM.clip) { ANIM.clip = name; ANIM.t = 0; }
+  else if (s.hitstop === 0) ANIM.t += dt;
+  if (s.hitstop === 0) ANIM.ph += dt * (5 + speed * 1.1);
+
   const wx = -s.wnx * Math.cos(s.yaw) + s.wnz * Math.sin(s.yaw);
-  const ctx = { ph: ANIM.ph, speed, p: Math.min(1, ANIM.t / (CLIP_LEN[name] || 1)), wallSide: wx > 0 ? 1 : -1 };
-  const tgt = Object.assign({}, POSE0, CLIPS[name](ANIM.t, ctx));
-  if (s.atk > 0) { tgt.armR = -1.9 * (s.atk / Sim.T.atkFrames); tgt.lean += 0.15; }
-  const k = name === 'double_jump' ? 1 : 1 - Math.exp(-dt * 22);
-  for (const key in POSE0) POSE[key] += (tgt[key] - POSE[key]) * (key === 'flip' ? 1 : k);
+  let p = Math.min(1, ANIM.t / (CLIP_LEN[name] || 1));
+  if (s.atkKind && Sim.ATK[s.atkKind]) {
+    const def = Sim.ATK[s.atkKind];
+    p = clamp(s.atkFrame / (def.startup + def.active + def.recovery), 0, 1);
+  }
+  const ctx = { ph: ANIM.ph, speed, p, wallSide: wx > 0 ? 1 : -1 };
+  const fn = Models.CLIPS[name] || Models.CLIPS.idle_loop;
+  const tgt = Object.assign({}, Models.POSE0, fn(ANIM.t, ctx));
+  const k = (name === 'double_jump' || s.atkKind) ? 1 : 1 - Math.exp(-dt * 22);
+  for (const key in Models.POSE0) POSE[key] += (tgt[key] - POSE[key]) * (key === 'flip' ? 1 : k);
   RIG.hips.position.y = 0.92 + POSE.bob;
-  RIG.body.rotation.set(POSE.lean + POSE.flip, 0, POSE.roll);
+  RIG.body.rotation.set(POSE.lean + POSE.flip, POSE.twist, POSE.roll);
   RIG.head.rotation.x = POSE.head;
   RIG.armL.rotation.set(POSE.armL, 0, POSE.armLz); RIG.armR.rotation.set(POSE.armR, 0, POSE.armRz);
   RIG.legL.rotation.x = POSE.legL; RIG.legR.rotation.x = POSE.legR;
   const sp = Math.min(1, speed / 7), rise = clamp(-s.vy * 0.04, 0, 0.6), now1 = performance.now() * 0.001;
   RIG.tail.rotation.x = -0.9 + 0.95 * sp + rise;
   for (let i = 0; i < RIG.segs.length; i++) RIG.segs[i].rotation.set(Math.sin(now1 * 9 - i * 1.1) * 0.12 * (0.3 + sp) - 0.1, Math.sin(now1 * 6 - i) * 0.08 * sp, 0);
+  // Invulnerability flicker
+  storm.visible = s.invuln === 0 || ((s.invuln >> 1) & 1) === 0;
 }
+
 const shadowMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: {}, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }', fragmentShader: 'precision highp float; varying vec2 vUv; void main(){ float d=length(vUv-0.5)*2.0; gl_FragColor=vec4(0.0,0.0,0.0,0.45*(1.0-smoothstep(0.5,1.0,d))); }' });
 const blob = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4).rotateX(-Math.PI / 2), shadowMat); blob.position.y = 0.02; blob.renderOrder = 1; scene.add(blob);
 
-// ambient embers: one Points draw, count scaled by the resolution ladder
-const EMBERS = 120;
-const emberPos = new Float32Array(EMBERS * 3), emberSeed = new Float32Array(EMBERS);
-for (let i = 0; i < EMBERS; i++) { emberPos[i * 3] = (cosRand() - 0.5) * 36; emberPos[i * 3 + 1] = cosRand() * 9; emberPos[i * 3 + 2] = (cosRand() - 0.5) * 36; emberSeed[i] = cosRand() * 6.28; }
-const emberGeo = new THREE.BufferGeometry(); emberGeo.setAttribute('position', new THREE.BufferAttribute(emberPos, 3));
-const emberMat = new THREE.ShaderMaterial({
-  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uScale: { value: 300 }, uCol: { value: hex3(PAL.orange) } },
-  vertexShader: 'uniform float uScale; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=clamp(0.09*uScale/(-mv.z),1.5,9.0); gl_Position=projectionMatrix*mv; }',
-  fragmentShader: 'precision highp float; uniform vec3 uCol; void main(){ float d=length(gl_PointCoord-0.5)*2.0; if(d>1.0) discard; gl_FragColor=vec4(uCol,(1.0-d)*0.9); }'
+// VFX & Audio instances
+const vfx = VFX.create({ scene, hexRGB, hex3, PAL, cosRand, matChar });
+const audio = AudioEng.create({
+  clamp, cosRand, chkAudio: CHK.audio,
+  onInterrupt: (st) => { if (started && (st === 'interrupted' || st === 'suspended') && !P.has('audio') && !P.has('vis')) { P.add('audio'); updatePause(); } }
 });
-const embers = new THREE.Points(emberGeo, emberMat); embers.frustumCulled = false; scene.add(embers);
-let emberLive = EMBERS;
-function updateEmbers(dt, cx, cz) {
-  for (let i = 0; i < EMBERS; i++) {
-    emberPos[i * 3 + 1] += (0.35 + 0.15 * Math.sin(emberSeed[i])) * dt;
-    emberPos[i * 3] += Math.sin(emberSeed[i] + now() * 0.0004) * 0.2 * dt;
-    if (emberPos[i * 3 + 1] > 9) emberPos[i * 3 + 1] = 0;
-    // keep the field around the camera target
-    if (emberPos[i * 3] - cx > 18) emberPos[i * 3] -= 36; else if (emberPos[i * 3] - cx < -18) emberPos[i * 3] += 36;
-    if (emberPos[i * 3 + 2] - cz > 18) emberPos[i * 3 + 2] -= 36; else if (emberPos[i * 3 + 2] - cz < -18) emberPos[i * 3 + 2] += 36;
-  }
-  emberGeo.attributes.position.needsUpdate = true;
-}
-function setEmberLive() { emberLive = Math.round(EMBERS * PART_SCALE[ladderStep]); emberGeo.setDrawRange(0, emberLive); }
-
-/* ---------- audio ---------- */
-const AUDIO = [ // manifest: one row per audio source (M0 rows are generated test signals, no files embedded)
-  { id: 'test_fx_blip_01', bus: 'fx', loop: false, gain: 0.8, pitch: [0.95, 1.05] },
-  { id: 'test_fx_shing_01', bus: 'fx', loop: false, gain: 0.7, pitch: [0.95, 1.05] },
-  { id: 'test_fx_thwack_01', bus: 'fx', loop: false, gain: 0.9, pitch: [0.95, 1.05] },
-  { id: 'test_fx_thump_01', bus: 'fx', loop: false, gain: 0.9, pitch: [0.95, 1.05] },
-  { id: 'test_amb_hum_01', bus: 'amb', loop: true, gain: 0.8, pitch: [1, 1] },
-  { id: 'test_mus_pad_01', bus: 'music', loop: true, gain: 1, pitch: [1, 1] }
-];
-const A = { ctx: null, bus: {}, lp: null, voices: 0, buf: {}, ambSrc: null, musicEl: null, musicOn: false, ambOn: false, uw: false, ready: false };
-function wavBuf(sr, data) {
-  const n = data.length, ab = new ArrayBuffer(44 + n * 2), v = new DataView(ab);
-  const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
-  for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.round(clamp(data[i], -1, 1) * 32767), true);
-  return ab;
-}
-const SR = 22050;
-function genSignal(sec, fn) { const n = Math.round(sec * SR), d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = fn(i / SR, i); return d; }
-function genAll() {
-  let prev = 0;
-  const shing = genSignal(0.12, (t) => { const x = cosRand() * 2 - 1, y = x - prev; prev = x; return y * Math.exp(-t * 40) * 0.5; });
-  const thwack = genSignal(0.25, (t) => (Math.sin(2 * Math.PI * 420 * t * (1 - 0.5 * t)) * Math.exp(-t * 18) + (cosRand() * 2 - 1) * Math.exp(-t * 50) * 0.4) * 0.6);
-  const thump = genSignal(0.35, (t) => Math.sin(2 * Math.PI * 65 * t) * Math.exp(-t * 10) * 0.8);
-  const blip = genSignal(0.3, (t) => Math.sin(2 * Math.PI * 660 * t) * Math.exp(-t * 9) * 0.5);
-  const amb = genSignal(2, (t) => { // integer cycles in 2 s so the loop is seamless
-    let s = 0; for (let k = 0; k < 10; k++) s += Math.sin(2 * Math.PI * (30 + k * 23.5) * t + k) * (0.12 / (1 + k * 0.4)); return s;
-  });
-  const mus = genSignal(8, (t) => { const trem = 0.7 + 0.3 * Math.sin(2 * Math.PI * 0.25 * t); return (Math.sin(2 * Math.PI * 110 * t) + Math.sin(2 * Math.PI * 165 * t) * 0.8 + Math.sin(2 * Math.PI * 220 * t) * 0.6) * 0.1 * trem; });
-  return { blip, shing, thwack, thump, amb, mus };
-}
-function decodeCb(ab) { return new Promise((ok, no) => { A.ctx.decodeAudioData(ab, ok, no); }); } // callback form, supported on every iOS version
-async function audioInit() {
-  const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
-  const c = new AC({ latencyHint: 'interactive' }); A.ctx = c;
-  const g = (v) => { const n = c.createGain(); n.gain.value = v; return n; };
-  A.bus.master = g(0.9); const comp = c.createDynamicsCompressor(); A.bus.master.connect(comp); comp.connect(c.destination);
-  A.bus.music = g(0.5); A.bus.ui = g(0.8); A.bus.fx = g(1.0); A.bus.amb = g(0.6);
-  A.lp = c.createBiquadFilter(); A.lp.type = 'lowpass'; A.lp.frequency.value = 20000; A.lp.Q.value = 0.7;
-  A.bus.music.connect(A.bus.master); A.bus.ui.connect(A.bus.master); A.bus.fx.connect(A.lp); A.bus.amb.connect(A.lp); A.lp.connect(A.bus.master);
-  c.addEventListener('statechange', () => {
-    CHK.audio.state = c.state;
-    if (started && (c.state === 'interrupted' || c.state === 'suspended') && !P.has('audio') && !P.has('vis')) { P.add('audio'); updatePause(); }
-  });
-  const b = c.createBuffer(1, 1, 22050), s = c.createBufferSource(); s.buffer = b; s.connect(c.destination); s.start(0); // silent unlock buffer
-  await c.resume();
-  CHK.audio.state = c.state;
-  try {
-    const sig = genAll(); A.buf = {};
-    for (const k of ['blip', 'shing', 'thwack', 'thump', 'amb']) A.buf[k] = await decodeCb(wavBuf(SR, sig[k]));
-    A.musicUrl = URL.createObjectURL(new Blob([wavBuf(SR, sig.mus)], { type: 'audio/wav' }));
-    CHK.audio.decodeOk = true;
-  } catch (e) { CHK.audio.decodeOk = false; }
-  A.ready = true; return true;
-}
-function playBuf(name, bus, gain, when, pitch) {
-  if (!A.ready || !A.buf[name]) return;
-  const s = A.ctx.createBufferSource(), g = A.ctx.createGain();
-  s.buffer = A.buf[name]; s.playbackRate.value = pitch || 1; g.gain.value = gain; s.connect(g); g.connect(A.bus[bus]);
-  A.voices++; s.onended = () => { A.voices--; }; s.start(when || 0);
-}
-function playFx() { playBuf('blip', 'fx', 0.8, 0, 0.95 + cosRand() * 0.1); CHK.audio.fx++; }
-function playHit() { // SHING-THWACK: three layers from one scheduled start time
-  const t = A.ctx.currentTime + 0.02, p = 0.95 + cosRand() * 0.1;
-  playBuf('shing', 'fx', 0.7, t, p); playBuf('thwack', 'fx', 0.9, t, p); playBuf('thump', 'fx', 0.9, t, p); CHK.audio.hit++;
-}
-function toggleMusic() {
-  if (!A.ready) return;
-  if (!A.musicEl) {
-    const el = new Audio(); el.src = A.musicUrl; el.loop = true; el.setAttribute('playsinline', ''); A.musicEl = el;
-    try { A.musicNode = A.ctx.createMediaElementSource(el); A.musicNode.connect(A.bus.music); A.musicRouted = true; } catch (e) { A.musicRouted = false; }
-  }
-  if (A.musicOn) { A.musicEl.pause(); A.musicOn = false; }
-  else { A.musicEl.play().then(() => { A.musicOn = true; CHK.audio.music++; }).catch(() => { CHK.audio.music = -1; }); }
-}
-function toggleAmb() {
-  if (!A.ready) return;
-  if (A.ambOn) { try { A.ambSrc.stop(); } catch (e) { /* ignore */ } A.ambOn = false; return; }
-  const s = A.ctx.createBufferSource(), g = A.ctx.createGain(); s.buffer = A.buf.amb; s.loop = true; g.gain.value = 0.8; s.connect(g); g.connect(A.bus.amb); s.start(); A.ambSrc = s; A.ambOn = true; CHK.audio.amb++;
-}
-function toggleUW() {
-  if (!A.ready) return;
-  const f = A.lp.frequency, t = A.ctx.currentTime; A.uw = !A.uw;
-  f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.linearRampToValueAtTime(A.uw ? 800 : 20000, t + 0.15); if (A.uw) CHK.audio.uw++;
-}
 
 /* ---------- ladder, loop and metrics ---------- */
 const M = { ring: new Float32Array(30), ri: 0, rn: 0, avg: 16.7, sd: 0, max: 0, simMs: 0, renderMs: 0, fps: 60, calls: 0, tris: 0, maxSeen: 0 };
 let lastT = 0, acc = 0, skipToggle = false, lastChange = 0, upCount = 0, floorUntil = 0, retryStamp = 0, stepsThisFrame = 0;
 const ladderLog = [];
 function setLadder(i) {
-  ladderStep = i; renderer.setPixelRatio(LADDER[i]); lastChange = now(); upCount = 0; setEmberLive();
+  ladderStep = i; renderer.setPixelRatio(LADDER[i]); lastChange = now(); upCount = 0;
+  vfx.setAmbientScale(PART_SCALE[i]);
   ladderLog.push([now(), i, floorMode ? 'floor' : '']);
   if (CHK.soak && CHK.soak.t0 && now() - CHK.soak.t0 > 60000) CHK.soak.changes++;
 }
@@ -595,7 +540,7 @@ function pushInterval(dt) {
 }
 function ladderUpdate() {
   const t = now();
-  if (M.rn < 30 || rep.bot || rep.play) return; // the bot and replay test determinism, so the ladder holds still during them
+  if (M.rn < 30 || rep.bot || rep.play) return;
   if (lpm) { if (M.avg < 24) { lpm = false; floorMode = false; } return; }
   if (t - lastChange < 4000) { upCount = 0; return; }
   if (floorMode) { if (t >= floorUntil) { floorMode = false; retryStamp = t; lastChange = t; M.rn = 0; ladderLog.push([t, 3, 'retry']); } return; }
@@ -607,25 +552,45 @@ function ladderUpdate() {
   } else if (M.avg < TUNE.upMs) { if (++upCount >= 180 && ladderStep > 0) setLadder(ladderStep - 1); } else upCount = 0;
 }
 
-const rep = { kind: 'user', world: 'field', pilot: false, rec: false, play: false, bot: false, data: [], i: 0, recHash: '', botStart: 0, botN: 0, botExpect: '', maxInt: 0, maxAt: 0, fr: 0, status: '' };
+const rep = { kind: 'user', world: 'field', pilot: false, rec: false, play: false, bot: false, arenaStress: false, data: [], i: 0, recHash: '', botStart: 0, botN: 0, botExpect: '', maxInt: 0, maxAt: 0, fr: 0, status: '' };
 function stepOnce() {
   let snap;
   if (rep.play) snap = rep.data[rep.i++];
   else if (rep.bot) snap = Sim.scripted(sim.step, SN, sim);
   else if (rep.pilot) snap = Sim.pilot(sim, SN);
-  else snap = sample();
+  else if (rep.arenaStress) {
+    // Automated combat loop for 60 s M2 arena stress test with full particle load
+    const p = sim.step % 90;
+    SN.sx = Math.cos(sim.step * 0.04) * 0.5; SN.sy = Math.sin(sim.step * 0.04) * 0.5;
+    SN.bits = (p === 2 ? Sim.B.LCK : 0) | (p === 10 || p === 22 || p === 36 ? Sim.B.ATK : 0) | (p === 55 ? Sim.B.DSH : 0) | (p >= 64 && p < 68 ? Sim.B.EAR : 0);
+    SN.dx = SN.dy = 0; snap = SN;
+  } else snap = sample();
+
   if (rep.rec) rep.data.push({ sx: snap.sx, sy: snap.sy, bits: snap.bits, dx: snap.dx, dy: snap.dy });
   Sim.step(sim, snap);
-  if (sim.needles < TOUCH.prevN) TOUCH.prevN = sim.needles; if (sim.boulders < TOUCH.prevB) TOUCH.prevB = sim.boulders; // a reset restarts the sim counters
+  for (let i = 0; i < sim.events.length; i++) {
+    vfx.handleEvent(sim.events[i]);
+    audio.handleEvent(sim.events[i]);
+  }
+  if (sim.needles < TOUCH.prevN) TOUCH.prevN = sim.needles; if (sim.boulders < TOUCH.prevB) TOUCH.prevB = sim.boulders;
   if (!rep.play && !rep.bot && !rep.pilot && TOUCH.result === 'running') { TOUCH.taps += sim.needles - TOUCH.prevN; TOUCH.holds += sim.boulders - TOUCH.prevB; }
   TOUCH.prevN = sim.needles; TOUCH.prevB = sim.boulders;
-  if (rep.pilot && sim.finishStep) { Sim.reset(sim, 'course'); }
+  if (rep.pilot && sim.finishStep) Sim.reset(sim, 'course');
   if (rep.play && rep.i >= rep.data.length) finishReplay();
   else if (rep.bot && sim.step >= rep.botN) finishBot();
 }
-function startRec() { stopReplayModes(); Sim.reset(sim); rep.kind = 'user'; rep.world = sim.world; rep.data = []; rep.rec = true; rep.status = 'recording'; }
+
+function stopReplayModes() { rep.rec = rep.play = rep.bot = rep.pilot = rep.arenaStress = false; }
+function setWorld(name) {
+  Sim.reset(sim, name);
+  vfx.clearDecals();
+  rebuildWorldScene(name);
+  camera.position.set(sim.cx, sim.cy, sim.cz);
+}
+function startRec() { stopReplayModes(); setWorld(sim.world); rep.kind = 'user'; rep.world = sim.world; rep.data = []; rep.rec = true; rep.status = 'recording'; }
 function stopRec() { if (!rep.rec) return; rep.rec = false; rep.recHash = Sim.hash(sim); rep.status = 'recorded ' + rep.data.length + ' steps'; }
-function startReplay() { if (!rep.data.length || rep.rec) { rep.status = 'nothing recorded'; return; } stopReplayModes(); setWorld(rep.world); Sim.reset(sim, rep.world); rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'replaying'; }
+function startReplay() { if (!rep.data.length || rep.rec) { rep.status = 'nothing recorded'; return; } stopReplayModes(); setWorld(rep.world); rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'replaying'; }
+
 function finishReplay() {
   rep.play = false; const h = Sim.hash(sim);
   if (rep.kind === 'course') {
@@ -633,20 +598,23 @@ function finishReplay() {
     M1.cbot = { pass: ok, same: h === rep.recHash, nan: sim.nan, falls: sim.respawns, finish: sim.finishStep, gaps: sim.gapDone.filter(Boolean).length, gapsAll: sim.gapDone.length, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.data.length, camMin: sim.camMin, camClip: sim.camClip, armMin: sim.armMin, armRate: sim.armRate };
     rep.status = 'course replay ' + (ok ? 'PASS' : 'FAIL'); finished('Course replay finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
   }
+  if (rep.kind === 'combat') {
+    const pre = M2.pre;
+    const same = h === pre.hash;
+    const ok = pre.pass && same && !sim.nan;
+    M2.combat = Object.assign({}, pre, { same, browserPass: ok, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt });
+    rep.status = 'combat replay ' + (ok ? 'PASS' : 'FAIL');
+    finished('M2 Combat replay finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
+  }
   const ok = h === rep.recHash && !sim.nan && sim.respawns === 0 && rep.maxInt <= 50;
   CHK.replay = { kind: 'recorded', pass: ok, same: h === rep.recHash, nan: sim.nan, kill: sim.respawns, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.data.length };
   rep.status = 'replay ' + (ok ? 'PASS' : 'FAIL');
 }
-function startBot() { stopReplayModes(); setWorld('field'); Sim.reset(sim, 'field'); rep.kind = 'user'; rep.bot = true; rep.botStart = 0; rep.botN = 1800; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.botExpect = Sim.runScripted(rep.botN).hash; rep.status = 'bot running'; }
+function startBot() { stopReplayModes(); setWorld('field'); rep.kind = 'user'; rep.bot = true; rep.botStart = 0; rep.botN = 1800; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.botExpect = Sim.runScripted(rep.botN).hash; rep.status = 'bot running'; }
 function finishBot() {
-  rep.bot = false; const h = Sim.hash(sim) , ok = h === rep.botExpect && !sim.nan && sim.respawns === 0 && rep.maxInt <= 50;
+  rep.bot = false; const h = Sim.hash(sim), ok = h === rep.botExpect && !sim.nan && sim.respawns === 0 && rep.maxInt <= 50;
   CHK.replay = { kind: 'scripted bot', pass: ok, same: h === rep.botExpect, nan: sim.nan, kill: sim.respawns, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.botN };
   rep.status = 'bot ' + (ok ? 'PASS' : 'FAIL');
-}
-function stopReplayModes() { rep.rec = rep.play = rep.bot = rep.pilot = false; }
-function setWorld(name) {
-  if (sim.world !== name) { Sim.reset(sim, name); camera.position.set(sim.cx, sim.cy, sim.cz); }
-  fieldGroup.visible = name === 'field'; courseGroup.visible = name === 'course';
 }
 function courseRec() {
   if (!M1.pre) { const r = Sim.runPilot(7000); M1.pre = { rec: r.rec, hash: r.hash, steps: r.rec.length, ok: !!r.s.finishStep }; }
@@ -654,38 +622,79 @@ function courseRec() {
 }
 function startCourseReplay() {
   stopReplayModes(); const pre = courseRec();
-  setWorld('course'); Sim.reset(sim, 'course');
+  setWorld('course');
   rep.kind = 'course'; rep.data = pre.rec; rep.recHash = pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'course replay running'; closeOverlay();
 }
-function restartCourse() { stopReplayModes(); setWorld('course'); Sim.reset(sim, 'course'); M1.lastClip = 0; closeOverlay(); }
+function startCombatReplay() {
+  stopReplayModes();
+  M2.pre = Sim.runCombatTest();
+  setWorld('arena');
+  rep.kind = 'combat'; rep.data = M2.pre.rec; rep.recHash = M2.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'combat replay running'; closeOverlay();
+}
+function startArenaPerf() {
+  stopReplayModes(); setWorld('arena'); floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0);
+  rep.arenaStress = true; M2.perf = { t0: now(), done: false, sum: 0, n: 0, worst: 0, floorFrames: 0, fps: 0, pass: false }; M.rn = 0; closeOverlay();
+}
+function restartCourse() { stopReplayModes(); setWorld('course'); M1.lastClip = 0; closeOverlay(); }
+function restartArena() { stopReplayModes(); setWorld('arena'); closeOverlay(); }
 function measureReach() {
   toast('Measuring the jump arc. This takes a few seconds.');
   setTimeout(() => { const t0 = now(); M1.reach = Sim.measure(); M1.reach.ms = Math.round(now() - t0); renderOverlay(true); toast('Measured in ' + M1.reach.ms + ' ms: ' + (M1.reach.pass ? 'PASS' : 'FAIL') + '.'); }, 60);
 }
 function startCoursePerf() {
-  stopReplayModes(); setWorld('course'); Sim.reset(sim, 'course'); floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0);
-  rep.pilot = true; M1.perf = { t0: now(), done: false, sum: 0, n: 0, worst: 0, floorFrames: 0, fps: 0, pass: false, loops: 0 }; M.rn = 0; closeOverlay();
+  stopReplayModes(); setWorld('course'); floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0);
+  rep.pilot = true; M1.perf = { t0: now(), done: false, sum: 0, n: 0, worst: 0, floorFrames: 0, fps: 0, pass: false }; M.rn = 0; closeOverlay();
+}
+
+// HUD state cache (DOM writes only when changed)
+const HUD_CACHE = { hpPct: -1 };
+const _projV = new THREE.Vector3();
+
+function updateHud() {
+  const pct = Math.round((sim.hp / sim.maxHp) * 200) / 200; // 0.5% steps
+  if (pct !== HUD_CACHE.hpPct) {
+    HUD_CACHE.hpPct = pct;
+    $('#hp i').style.transform = `scaleX(${clamp(pct, 0, 1)})`;
+  }
+  const lm = $('#lock');
+  let targetPos = null;
+  if (sim.lock) {
+    if (sim.world === 'field') targetPos = fieldDummy.position;
+    else {
+      const lt = Sim.getEntity(sim, sim.lockId);
+      if (lt && lt.alive) { _projV.set(lt.x, lt.y + lt.h * 0.65, lt.z); targetPos = _projV; }
+    }
+  }
+  if (targetPos) {
+    if (targetPos !== _projV) _projV.copy(targetPos);
+    _projV.project(camera);
+    if (_projV.z < 1 && Math.abs(_projV.x) < 1.1 && Math.abs(_projV.y) < 1.1) {
+      lm.style.display = 'block';
+      lm.style.transform = `translate(${(_projV.x * 0.5 + 0.5) * W - 15}px,${(0.5 - _projV.y * 0.5) * H - 15}px)`;
+    } else lm.style.display = 'none';
+  } else lm.style.display = 'none';
 }
 
 function renderFrame(alpha, dt) {
   const s = sim;
   storm.position.set(lerp(s.px, s.x, alpha), lerp(s.py, s.y, alpha), lerp(s.pz, s.z, alpha));
   storm.rotation.y = s.pyaw + Sim.wrapPi(s.yaw - s.pyaw) * alpha;
-  animateStorm(dt / 1000, alpha);
+  animateStorm(dt / 1000);
   blob.position.x = storm.position.x; blob.position.z = storm.position.z;
-  const hs = clamp(1 - storm.position.y * 0.18, 0.35, 1); blob.scale.set(hs, 1, hs);
-  camera.position.set(lerp(s.pcx, s.cx, alpha), lerp(s.pcy, s.cy, alpha), lerp(s.pcz, s.cz, alpha));
-  camera.lookAt(lerp(s.ptx, s.tx, alpha), lerp(s.pty, s.ty, alpha), lerp(s.ptz, s.tz, alpha));
+  const hs = clamp(1 - Math.max(0, storm.position.y) * 0.18, 0.35, 1); blob.scale.set(hs, 1, hs);
+
+  camera.position.set(lerp(s.pcx, s.cx, alpha) + s.shakeX, lerp(s.pcy, s.cy, alpha) + s.shakeY, lerp(s.pcz, s.cz, alpha));
+  camera.lookAt(lerp(s.ptx, s.tx, alpha) + s.shakeX * 0.4, lerp(s.pty, s.ty, alpha) + s.shakeY * 0.4, lerp(s.ptz, s.tz, alpha));
+  audio.updateListener(camera);
+
+  syncEntityViews(alpha);
+  vfx.syncProjectiles(s, alpha);
   updateCutaways(dt);
   sky.position.copy(camera.position); lavaMesh.position.x = s.x; lavaMesh.position.z = s.z;
-  updateEmbers(dt / 1000, s.tx, s.tz);
+  vfx.update(dt / 1000, s.tx, s.tz, now());
   OUT_U.uPx.value = TUNE.outlinePx;
-  // lock-on marker: DOM element placed from the projected dummy position
-  const lm = $('#lock');
-  if (s.lock && s.world === 'field') {
-    const v = dummy.position.clone().project(camera);
-    if (v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1) { lm.style.display = 'block'; lm.style.transform = `translate(${(v.x * 0.5 + 0.5) * W - 16}px,${(0.5 - v.y * 0.5) * H - 16}px)`; } else lm.style.display = 'none';
-  } else lm.style.display = 'none';
+  updateHud();
+
   const t0 = now();
   renderer.render(scene, camera);
   M.renderMs = lerp(M.renderMs, now() - t0, 0.1);
@@ -699,11 +708,11 @@ function frame(t) {
   if (!lastT) { lastT = t; return; }
   const dt = t - lastT; lastT = t;
   pushInterval(dt);
-  if (rep.play || rep.bot) { rep.fr++; if (rep.fr > 10 && dt > rep.maxInt) { rep.maxInt = dt; rep.maxAt = rep.fr; } } // the first 10 frames absorb the panel closing
+  if (rep.play || rep.bot) { rep.fr++; if (rep.fr > 10 && dt > rep.maxInt) { rep.maxInt = dt; rep.maxAt = rep.fr; } }
   acc += Math.min(dt, 100) / 1000;
   const s0 = now(); let n = 0;
   while (acc >= Sim.STEP && n < 4) { stepOnce(); acc -= Sim.STEP; n++; }
-  if (acc >= Sim.STEP) acc = 0; // never snowball into catch-up
+  if (acc >= Sim.STEP) acc = 0;
   M.simMs = lerp(M.simMs, now() - s0, 0.1); stepsThisFrame = n;
   renderFrame(acc / Sim.STEP, dt);
   drawStick();
@@ -721,7 +730,6 @@ function frame(t) {
 
 /* ---------- viewport, pause and lifecycle ---------- */
 let resizeTimer = 0;
-// iOS can report a stale innerHeight after rotation, about 47 px short in a Home Screen app. Size from the screen when that happens.
 function viewSize() {
   const w = innerWidth; let h = innerHeight;
   if (navigator.standalone === true && w > h) {
@@ -745,7 +753,8 @@ function applyResize(boot) {
     W = nw; H = nh; CHK.orient.resizesApplied++; CHK.orient.last = W + 'x' + H;
     if (boot === 'poll') CHK.orient.lateFixes++;
     if (renderer) renderer.setSize(W, H, false);
-    camera.aspect = W / H; camera.updateProjectionMatrix(); emberMat.uniforms.uScale.value = H / (2 * Math.tan(TUNE.fov * Math.PI / 360));
+    camera.aspect = W / H; camera.updateProjectionMatrix();
+    vfx.pMat.uniforms.uScale.value = H / (2 * Math.tan(TUNE.fov * Math.PI / 360));
     layoutControls();
   }
   updatePause();
@@ -753,7 +762,6 @@ function applyResize(boot) {
 function onResize() { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => applyResize(), 100); }
 addEventListener('resize', onResize); addEventListener('orientationchange', onResize);
 if (window.visualViewport) window.visualViewport.addEventListener('resize', onResize);
-// catches a size that settles after the last resize event
 setInterval(() => {
   if (innerWidth > innerHeight && innerHeight < CHK.orient.lowestH) CHK.orient.lowestH = innerHeight;
   const [w, h] = viewSize();
@@ -767,13 +775,24 @@ function updatePause() {
 }
 $('#tap').addEventListener('pointerup', async (e) => {
   e.preventDefault(); P.delete('vis'); P.delete('audio');
-  try { if (A.ctx) await A.ctx.resume(); } catch (er) { /* ignore */ }
+  try { if (audio.A.ctx) await audio.A.ctx.resume(); } catch (er) { /* ignore */ }
   lastT = 0; acc = 0; dropAllPointers(); updatePause();
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden) { CHK.visHidden++; if (started) { P.add('vis'); try { A.ctx && A.ctx.suspend(); } catch (e) { /* ignore */ } updatePause(); } } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { CHK.visHidden++; if (started) { P.add('vis'); try { audio.A.ctx && audio.A.ctx.suspend(); } catch (e) { /* ignore */ } updatePause(); } } });
 addEventListener('pagehide', () => { if (started) { P.add('vis'); updatePause(); } });
 
-/* ---------- test guide, palette, tuning and checks ---------- */
+/* ---------- copy check, palette, tints, tuning and overlay ---------- */
+function runCopyCheck() {
+  const strings = [
+    document.title, $('#start h1').textContent, $('#subtitle').textContent,
+    $('#playBtn').textContent, $('#testBtn').textContent, $('#rot').textContent, $('#tap').textContent,
+    $('#end h1').textContent, $('#replayBtn').textContent
+  ];
+  const sentinel = new RegExp('__' + 'BUILD__|undefined|\\bNaN\\b');
+  const bad = strings.filter(s => !s || sentinel.test(s));
+  return { pass: bad.length === 0, checked: strings.length, bad };
+}
+
 const ov = $('#ov'), banner = $('#banner'), bannerText = $('#bt'), toastEl = $('#toast');
 let ovTouch = false, ovHold = 0, ovOpen = false, ovTab = 'guide', reportText = '', lastBanner = '', bannerAt = 0;
 function openOverlay(tab) { if (tab) ovTab = tab; ovOpen = true; ov.style.display = 'flex'; renderOverlay(true); }
@@ -790,12 +809,10 @@ const TUNERS = [
   ['jump hold gravity', () => Sim.T.holdMul, (v) => { Sim.T.holdMul = v; }, 0.02, 0.846],
   ['air-dash speed', () => Sim.T.dashSpeed, (v) => { Sim.T.dashSpeed = v; }, 1, 20],
   ['wall-run speed', () => Sim.T.wallSpeed, (v) => { Sim.T.wallSpeed = v; }, 0.5, 6],
+  ['earth hold (steps)', () => Sim.T.earthHold, (v) => { Sim.T.earthHold = Math.max(4, v); }, 1, 15],
   ['camera distance (m)', () => Sim.T.camDist, (v) => { Sim.T.camDist = v; }, 0.5, 9],
-  ['earth hold (steps)', () => Sim.T.earthHold, (v) => { Sim.T.earthHold = v; }, 1, 15],
   ['camera settle (s)', () => Sim.T.camSettle, (v) => { Sim.T.camSettle = Math.max(0.05, v); }, 0.02, 0.2],
   ['outline px', () => TUNE.outlinePx, (v) => { TUNE.outlinePx = Math.max(0.5, v); }, 0.5, 3],
-  ['fog near (m)', () => U.uFogNear.value, (v) => { U.uFogNear.value = v; }, 5, 40],
-  ['fog far (m)', () => U.uFogFar.value, (v) => { U.uFogFar.value = v; }, 20, 220],
   ['ladder down ms', () => TUNE.downMs, (v) => { TUNE.downMs = v; }, 0.5, 18.5],
   ['ladder up ms', () => TUNE.upMs, (v) => { TUNE.upMs = v; }, 0.5, 13.5]
 ];
@@ -804,10 +821,10 @@ const PALAPPLY = {
   skyTop(h) { skyMat.uniforms.uTop.value.copy(hex3(h)); },
   horizon(h) { skyMat.uniforms.uHor.value.copy(hex3(h)); },
   fog(h) { U.uFogCol.value.copy(hex3(h)); },
-  ground(h) { fillGround(groundGeo, h); paintHF(); courseParts.forEach(p => paintBox(p.geo, p.tag, p.i)); },
+  ground(h) { fillGround(groundGeo, h); paintHF(); worldParts.forEach(p => paintBox(p.geo, p.tag, p.i)); },
   rim(h) { U.uRim.value.copy(hex3(h)); },
-  platTop() { courseParts.forEach(p => paintBox(p.geo, p.tag, p.i)); },
-  platSide() { courseParts.forEach(p => paintBox(p.geo, p.tag, p.i)); },
+  platTop() { worldParts.forEach(p => paintBox(p.geo, p.tag, p.i)); },
+  platSide() { worldParts.forEach(p => paintBox(p.geo, p.tag, p.i)); },
   lava() { paintLava(); }
 };
 function palSave() { tryStore(() => localStorage.setItem('ns_pal', JSON.stringify(PALNOW)), 0); }
@@ -815,6 +832,13 @@ function palLoad() {
   const j = tryStore(() => localStorage.getItem('ns_pal'), null); if (!j) return;
   let o = null; try { o = JSON.parse(j); } catch (e) { return; }
   Object.keys(PALNOW).forEach(k => { if (o && /^#[0-9a-f]{6}$/i.test(o[k] || '')) { PALNOW[k] = o[k]; PALAPPLY[k](o[k]); } });
+}
+function tintSave() { tryStore(() => localStorage.setItem('ns_tints', JSON.stringify(TINTS)), 0); }
+function tintLoad() {
+  const j = tryStore(() => localStorage.getItem('ns_tints'), null); if (!j) return;
+  let o = null; try { o = JSON.parse(j); } catch (e) { return; }
+  ['wrap', 'scarf', 'armor'].forEach(k => { if (o && /^#[0-9a-f]{6}$/i.test(o[k] || '')) TINTS[k] = o[k]; });
+  RIG.applyTints(TINTS);
 }
 function palText() { return Object.keys(PALNOW).map(k => PALLABEL[k] + ' ' + PALNOW[k]).join(', '); }
 function palChanges() { return Object.keys(PALNOW).filter(k => PALNOW[k].toLowerCase() !== PALDEF[k].toLowerCase()).map(k => PALLABEL[k] + ' ' + PALNOW[k]); }
@@ -824,52 +848,59 @@ function touchTicks() {
   const tc = TOUCH;
   return [['3 fingers at once', tc.testMax >= 3], ['slide ATK to JMP', tc.slideAJ > 0], ['tap EAR', tc.taps > 0], ['hold EAR', tc.holds > 0], ['edge swipe', tc.edgeDrags > 0]];
 }
-// one entry per exit check: [key, title, status, detail]
+
 function checkRows() {
   const R = [];
+  const mc = M2.combat;
+  R.push(['m2combat', 'M2 Combat replay', mc ? (mc.browserPass ? 'PASS' : 'FAIL') : 'PENDING', mc ? `frames ${mc.framesOk}, combo dmg ${mc.d1Damage}/36, needle tap latency ${mc.needleTapLatency} steps, wall broken ${mc.wallBreakOk}, heavy stagger ${mc.heavyStaggered}, lock acq/cyc/rel ${mc.lockAcquireOk}/${mc.lockCycleOk}/${mc.lockReleaseOk}, same hash ${mc.same}, NaN ${mc.nan}` : '']);
+  const mp = M2.perf;
+  R.push(['m2perf', 'M2 Arena 60 fps', mp ? (mp.done ? (mp.stopped ? 'PENDING' : (mp.pass ? 'PASS' : 'FAIL')) : 'RUNNING') : 'PENDING', mp && mp.done && !mp.stopped ? `average ${f1(mp.fps)} fps, slowest ladder step ${mp.worst + 1}, floor frames ${mp.floorFrames}, ${M.calls} draws, ${M.tris} tris` : '']);
   const rc = M1.reach;
-  R.push(['reach', 'Jump arc', rc ? (rc.pass ? 'PASS' : 'FAIL') : 'PENDING', rc ? `tap jump apex ${rc.arcTap.apex} m in ${rc.arcTap.tApex} s, ${rc.arcTap.dist} m run; held jump apex ${rc.arcHold.apex} m; max gap: single ${rc.single} m (held ${rc.singleHold}), double ${rc.double} m, air-dash ${rc.dash} m; max step: single ${rc.step1} m, double ${rc.step2} m; wall-run ${rc.wall.steps} steps over ${rc.wall.dist} m on a ${rc.wallLen} m wall (margin ${rc.wallMargin}); gap margins ${rc.rows.map(q => q.id + ' ' + q.width + '/' + q.margin).join(', ')}` : '']);
+  R.push(['reach', 'M1 Jump arc', rc ? (rc.pass ? 'PASS' : 'FAIL') : 'PENDING', rc ? `tap apex ${rc.arcTap.apex} m, held ${rc.arcHold.apex} m; gaps single ${rc.single} m, double ${rc.double} m, dash ${rc.dash} m; wall margin ${rc.wallMargin}` : '']);
   const pl = M1.play;
-  R.push(['play', 'Course play', pl ? (pl.gaps === pl.all ? 'PASS' : 'FAIL') : 'PENDING', pl ? `finished in ${f1(pl.time)} s, falls ${pl.falls}, jumps ${pl.jumps}, gaps cleared ${pl.gaps} of ${pl.all}` : `gaps ${sim.world === 'course' ? sim.gapDone.filter(Boolean).length : 0} of ${sim.gapDone.length}, falls ${sim.respawns}`]);
+  R.push(['play', 'M1 Course play', pl ? (pl.gaps === pl.all ? 'PASS' : 'FAIL') : 'PENDING', pl ? `finished in ${f1(pl.time)} s, falls ${pl.falls}, gaps ${pl.gaps}/${pl.all}` : '']);
   const cb = M1.cbot;
-  R.push(['cbot', 'Course replay', cb ? (cb.pass ? 'PASS' : 'FAIL') : 'PENDING', cb ? `${cb.steps} steps, same final state ${cb.same}, finish ${cb.finish ? 'yes' : 'no'}, gaps ${cb.gaps} of ${cb.gapsAll}, falls ${cb.falls}, NaN ${cb.nan}, longest frame ${cb.maxInt} ms at frame ${cb.maxAt}, camera clip steps ${cb.camClip}` : '']);
+  R.push(['cbot', 'M1 Course replay', cb ? (cb.pass ? 'PASS' : 'FAIL') : 'PENDING', cb ? `${cb.steps} steps, same ${cb.same}, finish ${cb.finish ? 'yes' : 'no'}, gaps ${cb.gaps}/${cb.gapsAll}, falls ${cb.falls}, clip ${cb.camClip}, armMin ${f1(cb.armMin)} m, armRate ${f1(cb.armRate)} m/s` : '']);
   const zoomOk = !cb || (cb.armMin >= 6 && cb.armRate <= 12);
-  R.push(['cam', 'Camera', M1.camMin < 1e8 ? (M1.camClip === 0 && zoomOk ? 'PASS' : 'FAIL') : 'PENDING', M1.camMin < 1e8 ? `closest to any solid wall ${f1(M1.camMin)} m, steps within 0.2 m of a solid wall or inside it ${M1.camClip}` + (cb ? `; replay zoom: shortest camera arm ${f1(cb.armMin)} m, fastest arm change ${f1(cb.armRate)} m/s` : '; replay zoom: run Course replay to fill in') : '']);
+  R.push(['cam', 'M1 Camera', M1.camMin < 1e8 ? (M1.camClip === 0 && zoomOk ? 'PASS' : 'FAIL') : 'PENDING', M1.camMin < 1e8 ? `closest solid ${f1(M1.camMin)} m, clip steps ${M1.camClip}` : '']);
   const pf = M1.perf;
-  R.push(['perf', 'Course 60 fps', pf ? (pf.done ? (pf.stopped ? 'PENDING' : (pf.pass ? 'PASS' : 'FAIL')) : 'RUNNING') : 'PENDING', pf && pf.done && !pf.stopped ? `average ${f1(pf.fps)} fps, slowest ladder step ${pf.worst + 1}, floor frames ${pf.floorFrames}, ${M.calls} draw calls, ${M.tris} triangles, edge smoothing ${aaOn ? 'on' : 'off'}` : '']);
+  R.push(['perf', 'M1 Course 60 fps', pf ? (pf.done ? (pf.stopped ? 'PENDING' : (pf.pass ? 'PASS' : 'FAIL')) : 'RUNNING') : 'PENDING', pf && pf.done && !pf.stopped ? `average ${f1(pf.fps)} fps, slowest step ${pf.worst + 1}, floor ${pf.floorFrames}` : '']);
   const sb = CHK.sandbox;
-  R.push(['sandbox', 'Sandbox', sb ? (sb.pass ? 'PASS' : 'FAIL') : 'PENDING', sb ? `WebGL2 ${sb.gl2}, Three.js r${sb.rev}, Pointer Events ${sb.pe}, audio ${sb.ac}, storage ${sb.store}, page ${(sb.size / 1e6).toFixed(2)} MB` : '']);
+  R.push(['sandbox', 'M0 Sandbox', sb ? (sb.pass ? 'PASS' : 'FAIL') : 'PENDING', sb ? `WebGL2 ${sb.gl2}, Three.js r${sb.rev}, Pointer Events ${sb.pe}, audio ${sb.ac}, page ${(sb.size / 1e6).toFixed(2)} MB` : '']);
   const r = CHK.render;
-  R.push(['render', 'Rendering', r ? (r.done ? (r.stopped ? 'PENDING' : (r.pass ? 'PASS' : 'FAIL')) : 'RUNNING') : 'PENDING', r && r.done && !r.stopped ? `average ${f1(r.fps)} fps, slowest ladder step ${r.worst + 1}, floor frames ${r.floorFrames}, ${r.calls} draw calls, ${r.tris} triangles, edge smoothing ${r.aa ? 'on' : 'off'}` + ['off', 'on'].map(k => { const q = CHK.renderRuns[k]; return q ? `; run with smoothing ${k}: ${f1(q.fps)} fps, slowest step ${q.worst + 1}, floor frames ${q.floorFrames}, ${q.pass ? 'pass' : 'fail'}` : ''; }).join('') : (r && !r.done ? 'running' : '')]);
+  R.push(['render', 'M0 Rendering', r ? (r.done ? (r.stopped ? 'PENDING' : (r.pass ? 'PASS' : 'FAIL')) : 'RUNNING') : 'PENDING', r && r.done && !r.stopped ? `average ${f1(r.fps)} fps, step ${r.worst + 1}, floor ${r.floorFrames}, ${r.calls} draws, ${r.tris} tris` : '']);
   const tc = TOUCH;
-  R.push(['touch', 'Touch', tc.result === 'running' ? 'RUNNING' : (tc.result || 'PENDING'), `most fingers ${tc.testMax || tc.maxSim}, slides ATK to JMP ${tc.slideAJ}, taps ${tc.taps}, holds ${tc.holds}, edge swipes ${tc.edgeDrags}, cancelled touches ${tc.cancels} (edge ${tc.edgeCancels}, other ${tc.violations}), touches starting in the edge zone ${tc.edgeDowns}, lowest touch x ${tc.minX0 === 1e9 ? '-' : Math.round(tc.minX0)}, edge zone ${Math.round(UI.edge)} px`]);
-  const au = CHK.audio, done = au.state === 'running' && au.decodeOk && au.fx > 0 && au.hit > 0 && au.music > 0 && au.amb > 0 && au.uw > 0;
-  R.push(['audio', 'Audio', done ? 'PASS' : 'PENDING', `context ${au.state || 'off'}, decode ${au.decodeOk}, effect ${au.fx}, hit ${au.hit}, music ${au.music}${A.musicRouted === false ? ' (not routed to the music bus)' : ''}, ambience ${au.amb}, underwater ${au.uw}, silent switch: ${au.silent.join('; ') || 'not recorded'}`]);
+  R.push(['touch', 'M0 Touch', tc.result === 'running' ? 'RUNNING' : (tc.result || 'PENDING'), `max fingers ${tc.testMax || tc.maxSim}, slide ATK->JMP ${tc.slideAJ}, taps ${tc.taps}, holds ${tc.holds}, edge swipes ${tc.edgeDrags}`]);
+  const au = CHK.audio, audAudit = AudioEng.creditsAudit(), done = au.state === 'running' && au.decodeOk && au.fx > 0 && au.hit > 0 && au.music > 0 && au.amb > 0 && au.uw > 0;
+  R.push(['audio', 'M0 Audio', done ? 'PASS' : 'PENDING', `context ${au.state || 'off'}, decode ${au.decodeOk}, embedded ${audAudit.embedded}, placeholders ${audAudit.placeholders}`]);
   const so = CHK.soak;
-  R.push(['soak', 'Soak', so ? (so.done ? (so.stopped ? 'PENDING' : (so.pass ? 'PASS' : 'FAIL')) : 'RUNNING') : 'PENDING', so ? `ladder changes after minute 1: ${so.changes}, GL context lost ${CHK.ctxLost} and restored ${CHK.ctxRestored}, app left ${CHK.visHidden} times, page reloaded: ${so.reload}` : '']);
+  R.push(['soak', 'M0 Soak', so ? (so.done ? (so.stopped ? 'PENDING' : (so.pass ? 'PASS' : 'FAIL')) : 'RUNNING') : 'PENDING', so ? `changes ${so.changes}, reload ${so.reload}` : '']);
   const o = CHK.orient;
-  R.push(['orient', 'Orientation', o.portraitPauses > 0 && o.resizesApplied > 0 ? 'SEEN' : 'PENDING', `upright pauses ${o.portraitPauses}, resizes seen ${o.resizesSeen}, applied ${o.resizesApplied}, size ${o.last}`]);
+  R.push(['orient', 'M0 Orientation', o.portraitPauses > 0 && o.resizesApplied > 0 ? 'SEEN' : 'PENDING', `upright pauses ${o.portraitPauses}, resizes ${o.resizesApplied}, size ${o.last}`]);
   const rp = CHK.replay;
-  R.push(['replay', 'Replay', rp ? (rp.pass ? 'PASS' : 'FAIL') : 'PENDING', rp ? `${rp.kind}, ${rp.steps} steps, same final state ${rp.same}, NaN ${rp.nan}, falls ${rp.kill}, longest frame ${rp.maxInt} ms at frame ${rp.maxAt}` : rep.status]);
+  R.push(['replay', 'M0 Replay', rp ? (rp.pass ? 'PASS' : 'FAIL') : 'PENDING', rp ? `${rp.kind}, ${rp.steps} steps, same ${rp.same}, NaN ${rp.nan}, falls ${rp.kill}` : rep.status]);
   return R;
 }
+
 function buildReport() {
-  const lines = ['Ninja Saga ' + BUILD + ' report', 'Three.js r' + THREE.REVISION + ', page ' + (FILE_SIZE / 1e6).toFixed(2) + ' MB, screen ' + W + 'x' + H + ', ladder step ' + (ladderStep + 1) + (floorMode ? ' (30 fps floor)' : '') + (lpm ? ' (low power mode)' : '') + ', standalone ' + (navigator.standalone === true ? 'yes' : 'no') + ', cyan flags ' + ROLE_FLAGS.length];
+  const cc = runCopyCheck(), aud = AudioEng.creditsAudit();
+  const lines = [
+    'Ninja Saga ' + BUILD + ' report',
+    `Three.js r${THREE.REVISION}, page ${(FILE_SIZE / 1e6).toFixed(2)} MB, screen ${W}x${H}, ladder step ${ladderStep + 1}${floorMode ? ' (30 fps floor)' : ''}, cyan flags ${ROLE_FLAGS.length}, copy check ${cc.pass ? 'PASS' : 'FAIL'}, audio placeholders ${aud.placeholders}`
+  ];
   checkRows().forEach(l => lines.push(l[1] + ': ' + l[2] + (l[3] ? ' | ' + l[3] : '')));
   lines.push('View: ' + viewDiag());
+  lines.push('Storm tints: wrap ' + TINTS.wrap + ', scarf ' + TINTS.scarf + ', armor ' + TINTS.armor);
   const pc = palChanges(), tc = tuneChanges();
-  lines.push('Palette now: ' + palText());
-  lines.push('Edge smoothing verdict: ' + (M1.aaVerdict || 'not given'));
   lines.push('Palette changes: ' + (pc.length ? pc.join(', ') : 'none'));
   lines.push('Tuning changes: ' + (tc.length ? tc.join(', ') : 'none'));
-  lines.push('Ladder log: ' + (ladderLog.slice(-12).map(l => Math.round(l[0] / 1000) + 's step ' + (l[1] + 1) + (l[2] ? ' ' + l[2] : '')).join(', ') || 'no changes'));
   return lines.join('\n');
 }
 function doCopy() {
   reportText = buildReport();
   const finish = (good) => {
-    if (good) toast('Report copied. Switch to the Claude chat and paste it.');
-    else { toast('Copy was blocked. Press and hold the box at the bottom, choose Select All, then Copy.'); openOverlay('guide'); const ta = ov.querySelector('textarea'); if (ta) { ta.focus(); ta.select(); } }
+    if (good) toast('Report copied.');
+    else { toast('Copy blocked. Select All and Copy from the box below.'); openOverlay('guide'); const ta = ov.querySelector('textarea'); if (ta) { ta.focus(); ta.select(); } }
   };
   try { navigator.clipboard.writeText(reportText).then(() => finish(true), () => finish(false)); } catch (e) { finish(false); }
 }
@@ -885,60 +916,45 @@ function renderOverlay(force) {
   const badge = (k) => `<b class="${S[k][2]}">${S[k][2]}</b>`;
   const detail = (k) => S[k][3] ? `<small>${S[k][3]}</small>` : '';
   if (ovTab === 'guide') {
-    const au = CHK.audio;
-    reportText = buildReport();
+    const au = CHK.audio; reportText = buildReport();
     body = `<div class="scroll">
-<p class="intro"><b>How this works.</b> Work through the steps below. Each one shows PASS, FAIL or PENDING. When you are done, tap <b>Copy report</b> at the top, switch to the Claude chat, paste and send.</p>
-<div class="step">${badge('reach')} <b>M1-1 &middot; Jump arc</b><p>Tap Measure. The page runs Storm through the real physics and reports the jump arc, the longest gap and step for each move, the wall-run length and the margin on every gap in the course. A margin is the longest gap minus the course gap. It must be at least 1 m.</p>
-<div class="row wrap"><button data-act="reach">Measure</button></div>${detail('reach')}</div>
-<div class="step">${badge('play')} <b>M1-2 &middot; Play the course</b><p>Tap Restart course, then run it start to finish by hand. The course has a 3 and 4 m gap (jump), a 7 and 8 m gap (jump, then Jump again in the air), a 10.5 and 11.5 m gap (add the air-dash), a wall-run pit, a 2 m and a 3.6 m step and a slope with a steep ridge. The status line at the top left shows your gaps, falls and time. Tell me which move felt wrong.</p>
-<div class="row wrap"><button data-act="cplay">Restart course</button></div>${detail('play')}</div>
-<div class="step">${badge('cbot')} <b>M1-3 &middot; Course replay</b><p>Tap Run. A recorded run of the whole course plays through the normal input path. It passes when it finishes with no falls and ends in the same state as the headless run.</p>
-<div class="row wrap"><button data-act="creplay">Run replay</button></div>${detail('cbot')}</div>
-<div class="step">${badge('cam')} <b>M1-4 &middot; Camera</b><p>Automatic. It fills in while you play or replay. Walk along the wall behind the platforms after the third checkpoint. It passes while the camera never touches a solid wall. Walls tagged as cutaways fade out when they sit between the camera and Storm, and the camera ignores them. After you run Course replay, the shortest camera arm must be at least 6 m and the fastest arm change at most 12 m/s, so the view never zooms.</p>${detail('cam')}</div>
-<div class="step">${badge('perf')} <b>M1-5 &middot; 60 fps on the course</b><p>Tap Start. The bot runs the course for 60 seconds. It passes at 58 fps or more, never below ladder step 2 and with no 30 fps floor frames.</p>
-<div class="row wrap"><button data-act="cperf">Start 60 s test</button></div>${detail('perf')}</div>
-<div class="step"><b>Carried from M0</b><p>Edge smoothing: switch it below, play a little, then record which looks better. Palette: open the palette tab, or tap PAL at the top during play, and change colors live. Changes are kept on this phone. Tell me if the bottom edge of the screen looks off.</p>
-<div class="row wrap"><button data-act="aa">Edge smoothing: ${aaOn ? 'on' : 'off'} (tap to switch)</button></div>
-<div class="row wrap"><button data-act="aaOn">Better on</button><button data-act="aaOff">Better off</button><button data-act="aaSame">No difference</button></div><small>Verdict: ${M1.aaVerdict || 'not given'}</small></div>
-<p class="intro"><b>M0 regression.</b> These still run. The touch counter fix is covered by running the replay before the touch test.</p>
-<div class="step">${badge('sandbox')} <b>1 &middot; Sandbox</b><p>Automatic. Nothing to do.</p>${detail('sandbox')}</div>
-<div class="step">${badge('render')} <b>2 &middot; Rendering</b><p>Tap Start. This panel closes and a heavy scene appears. Run around with the stick for 60 seconds. The panel returns with the result. Run it once with edge smoothing off and once on. Both results go into the report. Tell me which looks better.</p>
-<div class="row wrap"><button data-act="render">Start 60 s test</button><button data-act="aa">Edge smoothing: ${aaOn ? 'on' : 'off'} (tap to switch)</button></div>${detail('render')}</div>
-<div class="step">${badge('touch')} <b>3 &middot; Touch</b><p>Tap Start. For 60 seconds, do all of these: hold the stick on the left, drag on the right to turn the camera, tap EAR quickly, hold EAR for half a second, slide your thumb from ATK up to JMP, and put your thumb on the very left edge of the screen and drag it right about a centimetre. Ticks appear at the top as you go. Keep playing until the timer ends.</p>
-<div class="row wrap"><button data-act="touch">Start 60 s test</button></div>${detail('touch')}</div>
-<div class="step">${badge('audio')} <b>4 &middot; Audio</b><p>Turn the volume up and tap each button. A tick shows once a sound has played. These are test tones, the real sounds come later.</p>
-<div class="row wrap"><button data-act="fx">${ticked(au.fx)}Effect</button><button data-act="hit">${ticked(au.hit)}Hit layers</button><button data-act="music">${ticked(au.music)}Music</button><button data-act="amb">${ticked(au.amb)}Ambience</button><button data-act="uw">${ticked(au.uw)}Underwater</button></div>
-<p>Silent switch test. Flip the side switch to silent, tap Effect, then tap one of the first two buttons below. Flip it to ring, tap Effect, then tap the third button. Each button records one line.</p>
-<div class="row wrap"><button data-act="sil1">Silent: I heard it</button><button data-act="sil2">Silent: no sound</button><button data-act="sil3">Ring: I heard it</button></div>${detail('audio')}</div>
-<div class="step">${badge('soak')} <b>5 &middot; Soak</b><p>Set Auto-Lock to Never in iPhone Settings first. Tap Start and keep the page open for 15 minutes. You can play or leave it. Once, press the Home button for about 5 seconds and come back. The second button simulates a graphics reset.</p>
-<div class="row wrap"><button data-act="soak">Start 15 min soak</button><button data-act="lose">Reset graphics once</button></div>${detail('soak')}</div>
-<div class="step">${badge('orient')} <b>6 &middot; Orientation</b><p>Turn the phone upright, then back to landscape, once. The game pauses while upright and resumes in landscape. The status shows SEEN when done.</p>${detail('orient')}</div>
-<div class="step">${badge('replay')} <b>7 &middot; Replay</b><p>Tap Run bot. The game plays a scripted 30 second run by itself and checks that nothing breaks. For your own run, tap Record, move for 10 seconds, tap Stop, then tap Replay.</p>
-<div class="row wrap"><button data-act="bot">Run bot</button><button data-act="rec">${rep.rec ? 'Stop' : 'Record'}</button><button data-act="play">Replay</button></div><small>${rep.status}</small></div>
-<div class="step"><b>8 &middot; Look</b><p>Storm has white hair, a red scarf and a cyan belt. The sky is orange at the horizon and teal above. Open the palette tab to change colors, and the report lists your changes. Tell me in the chat how it looks.</p></div>
-<p class="intro">Report preview. <button data-act="copy" class="go">Copy report</button></p>
-<textarea readonly rows="8">${reportText.replace(/</g, '&lt;')}</textarea></div>`;
+<p class="intro"><b>Worlds.</b> Switch between active milestone testbeds.</p>
+<div class="row wrap"><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
+<div class="step">${badge('m2combat')} <b>M2-1 &middot; Combat feel replay</b><p>Runs deterministic frame-data verification for Jab, Cross, Finisher, Air strike, Dash strike, lock-on acquire/cycle/release, Earth Needle tap latency, Earth Boulder cracked-wall break and heavy stagger.</p>
+<div class="row wrap"><button data-act="m2combat">Run M2 replay</button></div>${detail('m2combat')}</div>
+<div class="step">${badge('m2perf')} <b>M2-2 &middot; Arena 60 fps</b><p>60 s combat stress test in Dummy Arena with 5 dummies and active combat particles.</p>
+<div class="row wrap"><button data-act="m2perf">Start 60 s test</button></div>${detail('m2perf')}</div>
+<div class="step">${badge('reach')} <b>M1-1 &middot; Jump arc</b><div class="row wrap"><button data-act="reach">Measure</button></div>${detail('reach')}</div>
+<div class="step">${badge('cbot')} <b>M1-3 &middot; Course replay</b><div class="row wrap"><button data-act="creplay">Run course replay</button></div>${detail('cbot')}</div>
+<div class="step">${badge('cam')} <b>M1-4 &middot; Camera</b>${detail('cam')}</div>
+<div class="step">${badge('perf')} <b>M1-5 &middot; Course 60 fps</b><div class="row wrap"><button data-act="cperf">Start 60 s test</button></div>${detail('perf')}</div>
+<div class="step">${badge('sandbox')} <b>M0 &middot; Sandbox &amp; Regression</b><div class="row wrap"><button data-act="render">Render 60 s</button><button data-act="touch">Touch 60 s</button><button data-act="bot">Field bot</button><button data-act="soak">15 min soak</button></div>${detail('sandbox')}${detail('replay')}</div>
+<div class="step">${badge('audio')} <b>M0 &middot; Audio</b><div class="row wrap"><button data-act="fx">${ticked(au.fx)}Effect</button><button data-act="hit">${ticked(au.hit)}Hit layers</button><button data-act="music">${ticked(au.music)}Music</button><button data-act="amb">${ticked(au.amb)}Ambience</button><button data-act="uw">${ticked(au.uw)}Underwater</button></div>${detail('audio')}</div>
+<textarea readonly rows="7">${reportText.replace(/</g, '&lt;')}</textarea></div>`;
   } else if (ovTab === 'stats') {
     let ow = []; owners.forEach(o => ow.push(o.kind + (o.kind === 'btn' ? ':' + BTN[o.btn].id : '')));
+    const pc = vfx.counts();
     body = `<pre>build ${BUILD}  Three r${THREE.REVISION}
 fps ${f1(M.fps)}  interval ${f1(M.avg)} ms  max ${f1(M.max)}
 sim ${f1(M.simMs)} ms  render cpu ${f1(M.renderMs)} ms
 draws ${M.calls}  tris ${M.tris}
-ladder ${ladderStep + 1} (x${LADDER[ladderStep]})${floorMode ? '  FLOOR' : ''}${lpm ? '  LOW POWER' : ''}
-steps/frame ${stepsThisFrame}  step ${sim.step}
-embers ${emberLive}/${EMBERS}  voices ${A.voices}
-audio ${CHK.audio.state || 'off'}  pointers ${ow.join(', ') || '-'}
-pos ${f1(sim.x)}, ${f1(sim.y)}, ${f1(sim.z)}  ${sim.grounded ? 'ground' : 'air'}
-clip ${ANIM.clip}  world ${sim.world}
-cam yaw ${f1(sim.yawOff)} pitch ${f1(sim.pitch)} arm ${f1(sim.arm)}  wall-runs ${sim.wallRuns}
-earth last hold ${sim.lastEarthHold} steps
-edge smoothing ${aaOn ? 'on' : 'off'}  cyan flags ${ROLE_FLAGS.length}
-${viewDiag()}</pre>`;
+ladder ${ladderStep + 1} (x${LADDER[ladderStep]})${floorMode ? '  FLOOR' : ''}
+world ${sim.world}  step ${sim.step}  hp ${sim.hp}/${sim.maxHp}
+clip ${ANIM.clip}  atk ${sim.atkKind || '-'}#${sim.atkFrame}  hitstop ${sim.hitstop}
+lock ${sim.lock ? '#' + sim.lockId : 'off'}  needles ${sim.needles}  boulders ${sim.boulders}
+particles emb:${pc.embers} spk:${pc.sparks} ear:${pc.earth} dsh:${pc.dash} dis:${pc.dissolve} dec:${pc.decals}
+voices ${audio.A.voices}  cyan flags ${ROLE_FLAGS.length}  pointers ${ow.join(', ') || '-'}</pre>`;
     M.max = 0;
   } else if (ovTab === 'palette') {
-    body = '<div class="scroll"><p class="intro">Tap a swatch to pick a color. The scene updates live. Changed values go into the report.</p>' +
-      Object.keys(PALNOW).map(k => `<div class="row"><span>${PALLABEL[k]}</span><input type="color" data-pal="${k}" value="${PALNOW[k]}"><code id="pv-${k}">${PALNOW[k]}</code><button data-reset="${k}">reset</button></div>`).join('') + '<div class="row wrap"><button data-act="palcopy">Copy palette</button><button data-act="palreset">Reset all</button></div><small>Changes are kept on this phone. Copy palette puts the hex values on the clipboard so you can paste them into the chat.</small></div>';
+    const tintRows = ['wrap', 'scarf', 'armor'].map(k =>
+      `<div class="row"><span>Storm ${k}</span>` +
+      Models.TINT_PRESETS[k].map(hex => `<button data-tint="${k}" data-hex="${hex}" style="background:${hex};width:28px;height:28px;padding:0;border:2px solid ${TINTS[k].toLowerCase() === hex ? '#00f5d4' : '#4a5a54'}"></button>`).join('') +
+      '</div>'
+    ).join('');
+    body = '<div class="scroll"><p class="intro"><b>Storm Customization</b></p>' + tintRows +
+      '<p class="intro"><b>World Palette</b></p>' +
+      Object.keys(PALNOW).map(k => `<div class="row"><span>${PALLABEL[k]}</span><input type="color" data-pal="${k}" value="${PALNOW[k]}"><code id="pv-${k}">${PALNOW[k]}</code><button data-reset="${k}">reset</button></div>`).join('') +
+      '<div class="row wrap"><button data-act="palcopy">Copy palette</button><button data-act="palreset">Reset all</button></div></div>';
   } else {
     body = '<div class="scroll">' + TUNERS.map((t, i) => `<div class="row"><span>${t[0]}</span><b>${f1(t[1]())}</b><button data-tune="${i}" data-d="-1">-</button><button data-tune="${i}" data-d="1">+</button></div>`).join('') + '</div>';
   }
@@ -959,17 +975,19 @@ ov.addEventListener('pointerup', (e) => {
   const b = e.target.closest('button'); if (!b || b.dataset.act === 'copy') return;
   e.preventDefault();
   if (b.dataset.tab) { ovTab = b.dataset.tab; renderOverlay(true); return; }
+  if (b.dataset.tint) { TINTS[b.dataset.tint] = b.dataset.hex; RIG.applyTints(TINTS); tintSave(); renderOverlay(true); return; }
   if (b.dataset.tune !== undefined) { const t = TUNERS[+b.dataset.tune]; t[2](Math.round((t[1]() + t[3] * +b.dataset.d) * 1000) / 1000); renderOverlay(true); return; }
   if (b.dataset.reset) { const k = b.dataset.reset; PALNOW[k] = PALDEF[k]; PALAPPLY[k](PALDEF[k]); palSave(); renderOverlay(true); return; }
   const a = b.dataset.act;
   if (a === 'close') { closeOverlay(); return; }
+  else if (a === 'arena') restartArena();
+  else if (a === 'field') { stopReplayModes(); setWorld('field'); closeOverlay(); }
+  else if (a === 'm2combat') startCombatReplay();
+  else if (a === 'm2perf') startArenaPerf();
   else if (a === 'render') startRenderTest();
   else if (a === 'aa') { makeRenderer(!aaOn); camera.aspect = W / H; camera.updateProjectionMatrix(); M.rn = 0; }
   else if (a === 'touch') startTouchTest();
-  else if (a === 'fx') playFx(); else if (a === 'hit') playHit(); else if (a === 'music') toggleMusic(); else if (a === 'amb') toggleAmb(); else if (a === 'uw') toggleUW();
-  else if (a === 'sil1') { CHK.audio.silent.push('silent on, heard'); toast('Recorded: silent on, heard.'); }
-  else if (a === 'sil2') { CHK.audio.silent.push('silent on, muted'); toast('Recorded: silent on, no sound.'); }
-  else if (a === 'sil3') { CHK.audio.silent.push('ring on, heard'); toast('Recorded: ring on, heard.'); }
+  else if (a === 'fx') audio.playFx(); else if (a === 'hit') audio.playHit(18, true); else if (a === 'music') audio.toggleMusic(); else if (a === 'amb') audio.toggleAmb(); else if (a === 'uw') audio.toggleUW();
   else if (a === 'soak') startSoak();
   else if (a === 'lose') loseContext();
   else if (a === 'rec') { if (rep.rec) stopRec(); else startRec(); }
@@ -979,23 +997,20 @@ ov.addEventListener('pointerup', (e) => {
   else if (a === 'cplay') restartCourse();
   else if (a === 'creplay') startCourseReplay();
   else if (a === 'cperf') startCoursePerf();
-  else if (a === 'palcopy') { const t = palText(); try { navigator.clipboard.writeText('Palette: ' + t).then(() => toast('Palette copied.'), () => toast(t)); } catch (e) { toast(t); } }
+  else if (a === 'palcopy') { const t = palText(); try { navigator.clipboard.writeText('Palette: ' + t).then(() => toast('Palette copied.'), () => toast(t)); } catch (er) { toast(t); } }
   else if (a === 'palreset') { Object.keys(PALDEF).forEach(k => { PALNOW[k] = PALDEF[k]; PALAPPLY[k](PALDEF[k]); }); palSave(); }
-  else if (a === 'aaOn') M1.aaVerdict = 'looks better with smoothing on';
-  else if (a === 'aaOff') M1.aaVerdict = 'looks better with smoothing off';
-  else if (a === 'aaSame') M1.aaVerdict = 'no visible difference';
   renderOverlay(true);
 });
 setInterval(() => { if (ovOpen && ovTab !== 'palette' && !ovTouch && now() > ovHold && !(document.activeElement && (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT'))) renderOverlay(); }, 500);
 
-// progress banner shown while a test runs, so the screen stays free for play
 function bannerHtml() {
   const t = now(), r = CHK.render, so = CHK.soak;
-  if (M1.perf && !M1.perf.done) return `<b>Course performance</b> ${Math.max(0, 60 - Math.round((t - M1.perf.t0) / 1000))} s left. The bot runs the course. ${f1(M.fps)} fps, step ${ladderStep + 1}`;
-  if (r && !r.done) return `<b>Render test</b> ${Math.max(0, 60 - Math.round((t - r.t0) / 1000))} s left. Just play. ${f1(M.fps)} fps, step ${ladderStep + 1}`;
+  if (M2.perf && !M2.perf.done) return `<b>M2 Arena 60 fps</b> ${Math.max(0, 60 - Math.round((t - M2.perf.t0) / 1000))} s left. ${f1(M.fps)} fps, step ${ladderStep + 1}`;
+  if (M1.perf && !M1.perf.done) return `<b>Course 60 fps</b> ${Math.max(0, 60 - Math.round((t - M1.perf.t0) / 1000))} s left. ${f1(M.fps)} fps, step ${ladderStep + 1}`;
+  if (r && !r.done) return `<b>Render test</b> ${Math.max(0, 60 - Math.round((t - r.t0) / 1000))} s left. ${f1(M.fps)} fps, step ${ladderStep + 1}`;
   if (TOUCH.result === 'running') return `<b>Touch test</b> ${Math.max(0, Math.round((TOUCH.testEnd - t) / 1000))} s left. ` + touchTicks().map(x => (x[1] ? '&#10003; ' : '&#9675; ') + x[0]).join(' &nbsp; ');
-  if (so && !so.done) { const left = Math.max(0, Math.round((900000 - (t - so.t0)) / 1000)); return `<b>Soak</b> ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left. Keep the screen on. Press Home for 5 s once, then return. Left the app ${CHK.visHidden} times`; }
-  if (rep.rec) return `<b>Recording</b> ${rep.data.length} steps. Open the panel and tap Stop`;
+  if (so && !so.done) { const left = Math.max(0, Math.round((900000 - (t - so.t0)) / 1000)); return `<b>Soak</b> ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left.`; }
+  if (rep.rec) return `<b>Recording</b> ${rep.data.length} steps`;
   if (rep.play || rep.bot) return `<b>${rep.bot ? 'Bot run' : 'Replay'}</b> in progress`;
   return '';
 }
@@ -1006,21 +1021,21 @@ function updateBanner() {
 }
 banner.addEventListener('pointerup', (e) => {
   const b = e.target.closest('button'); if (!b) return; e.preventDefault();
-  if (b.dataset.act === 'panel') openOverlay('guide'); else if (b.dataset.act === 'stop') stopTests();
+  if (b.dataset.act === 'stop') stopTests();
 });
 function stopTests() {
   if (CHK.render && !CHK.render.done) { CHK.render.done = true; CHK.render.stopped = true; }
   if (CHK.soak && !CHK.soak.done) { CHK.soak.done = true; CHK.soak.stopped = true; tryStore(() => sessionStorage.removeItem('ns_soak'), 0); }
   if (M1.perf && !M1.perf.done) { M1.perf.done = true; M1.perf.stopped = true; }
+  if (M2.perf && !M2.perf.done) { M2.perf.done = true; M2.perf.stopped = true; }
   if (TOUCH.result === 'running') TOUCH.result = null;
   stopReplayModes(); rep.status = 'stopped'; stress.visible = false; lastBanner = ''; bannerAt = 0; updateBanner(); openOverlay('guide');
 }
 function finished(msg) { stress.visible = false; openOverlay('guide'); toast(msg); }
 
 function startRenderTest() {
-  floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0); // every run starts from the top of the ladder
-  setWorld('field'); Sim.reset(sim, 'field');
-  stress.visible = true; M.rn = 0; closeOverlay();
+  floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0);
+  setWorld('field'); stress.visible = true; M.rn = 0; closeOverlay();
   CHK.render = { t0: now(), done: false, sum: 0, n: 0, worst: 0, floorFrames: 0, calls: 0, tris: 0, fps: 0, pass: false, aa: aaOn };
 }
 function startTouchTest() {
@@ -1028,34 +1043,45 @@ function startTouchTest() {
   closeOverlay();
 }
 function startSoak() {
-  setWorld('field'); Sim.reset(sim, 'field');
-  stress.visible = true; M.rn = 0; closeOverlay();
+  setWorld('field'); stress.visible = true; M.rn = 0; closeOverlay();
   const prior = tryStore(() => sessionStorage.getItem('ns_soak'), null);
-  CHK.soak = { t0: now(), done: false, changes: 0, pass: false, reload: prior ? 'YES (page reloaded during an earlier soak)' : 'no' };
+  CHK.soak = { t0: now(), done: false, changes: 0, pass: false, reload: prior ? 'YES (reloaded)' : 'no' };
   tryStore(() => sessionStorage.setItem('ns_soak', String(Date.now())), 0);
 }
 function loseContext() {
   const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_lose_context');
-  if (!ext) { toast('This browser blocks the graphics reset test.'); return; }
-  ext.loseContext(); setTimeout(() => ext.restoreContext(), 1000); toast('Graphics reset started. The game pauses for a second.');
+  if (!ext) { toast('Graphics reset blocked.'); return; }
+  ext.loseContext(); setTimeout(() => ext.restoreContext(), 1000);
 }
+
 let infoAt = 0, infoLast = '';
 function updateInfo(t) {
   if (t - infoAt < 250) return; infoAt = t;
   const el = $('#info'); let h = '';
   if (started && sim.world === 'course') {
     const tm = (sim.finishStep || sim.step) / 60, g = sim.gapDone.filter(Boolean).length;
-    h = `x ${Math.max(0, Math.round(sim.x))} m &middot; gaps ${g}/${sim.gapDone.length} &middot; falls ${sim.respawns} &middot; ${Math.floor(tm / 60)}:${String(Math.floor(tm % 60)).padStart(2, '0')}${sim.finishStep ? ' &middot; FINISH' : ''} &middot; ${ANIM.clip}`;
+    h = `x ${Math.max(0, Math.round(sim.x))} m &middot; gaps ${g}/${sim.gapDone.length} &middot; falls ${sim.respawns} &middot; ${Math.floor(tm / 60)}:${String(Math.floor(tm % 60)).padStart(2, '0')}`;
+  } else if (started && sim.world === 'arena') {
+    h = `Arena &middot; hits ${sim.hitsLanded} &middot; walls broken ${sim.wallsBroken} &middot; lock ${sim.lock ? '#' + sim.lockId : 'off'} &middot; ${ANIM.clip}`;
   }
   if (h !== infoLast) { infoLast = h; el.innerHTML = h; el.style.display = h ? 'block' : 'none'; }
 }
+
 function testTick() {
-  const t = now(), r = CHK.render, pf = M1.perf;
+  const t = now(), r = CHK.render, pf = M1.perf, mp = M2.perf;
+  if (mp && !mp.done) {
+    mp.sum += M.avg; mp.n++; mp.worst = Math.max(mp.worst, ladderStep); if (floorMode) mp.floorFrames++;
+    if (t - mp.t0 >= 60000) {
+      mp.done = true; mp.fps = 1000 / (mp.sum / mp.n); rep.arenaStress = false;
+      mp.pass = mp.fps >= 58 && mp.worst <= 1 && mp.floorFrames === 0;
+      finished('M2 Arena 60 fps finished: ' + (mp.pass ? 'PASS' : 'FAIL') + ', ' + f1(mp.fps) + ' fps.');
+    }
+  }
   if (pf && !pf.done) {
     pf.sum += M.avg; pf.n++; pf.worst = Math.max(pf.worst, ladderStep); if (floorMode) pf.floorFrames++;
     if (t - pf.t0 >= 60000) {
       pf.done = true; pf.fps = 1000 / (pf.sum / pf.n); rep.pilot = false;
-      pf.pass = pf.fps >= 58 && pf.worst <= 1 && pf.floorFrames === 0; // ladder step 1 or 2 only
+      pf.pass = pf.fps >= 58 && pf.worst <= 1 && pf.floorFrames === 0;
       finished('Course performance finished: ' + (pf.pass ? 'PASS' : 'FAIL') + ', ' + f1(pf.fps) + ' fps.');
     }
   }
@@ -1063,7 +1089,7 @@ function testTick() {
     r.sum += M.avg; r.n++; r.worst = Math.max(r.worst, ladderStep); if (floorMode) r.floorFrames++;
     if (t - r.t0 >= 60000) {
       r.done = true; r.fps = 1000 / (r.sum / r.n); r.calls = M.calls; r.tris = M.tris;
-      r.pass = r.fps >= 58 && r.worst <= 2 && r.floorFrames === 0; // step 3 (x1.0) is allowed, step 4 and the floor are not
+      r.pass = r.fps >= 58 && r.worst <= 2 && r.floorFrames === 0;
       CHK.renderRuns[r.aa ? 'on' : 'off'] = { fps: r.fps, worst: r.worst, floorFrames: r.floorFrames, pass: r.pass };
       finished('Render test finished: ' + (r.pass ? 'PASS' : 'FAIL') + ', ' + f1(r.fps) + ' fps.');
     }
@@ -1076,7 +1102,7 @@ function testTick() {
   if (TOUCH.result === 'running' && t >= TOUCH.testEnd) {
     const ok = touchTicks().every(x => x[1]);
     TOUCH.result = (TOUCH.violations === 0 && TOUCH.edgeCancels === 0 && ok) ? 'PASS' : 'FAIL';
-    finished('Touch test finished: ' + TOUCH.result + (ok ? '.' : '. Some actions were not done.'));
+    finished('Touch test finished: ' + TOUCH.result + '.');
   }
   updateBanner();
 }
@@ -1093,23 +1119,35 @@ function boot() {
   $('#ver').textContent = `${BUILD} · Three.js r${THREE.REVISION} · ${(FILE_SIZE / 1e6).toFixed(2)} MB`;
   if (!CHK.sandbox.gl2) { $('#startMsg').textContent = 'This page needs WebGL2 (Safari 15 or later).'; return; }
   makeRenderer(true);
-  camera.aspect = W / H; camera.updateProjectionMatrix(); emberMat.uniforms.uScale.value = H / (2 * Math.tan(TUNE.fov * Math.PI / 360));
-  setEmberLive(); layoutControls(); applyResize(true);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
+  vfx.pMat.uniforms.uScale.value = H / (2 * Math.tan(TUNE.fov * Math.PI / 360));
+  vfx.setAmbientScale(PART_SCALE[ladderStep]);
+  layoutControls(); applyResize(true);
   { const [vw, vh] = viewSize(); if (Math.abs(vw - W) >= 2 || Math.abs(vh - H) >= 2) applyResize('poll'); }
   const go = async (e, test) => {
     if (started) return; e.preventDefault();
     started = true;
     $('#start').style.display = 'none';
-    try { await audioInit(); } catch (er) { CHK.audio.decodeOk = false; }
+    try { await audio.init(); } catch (er) { CHK.audio.decodeOk = false; }
     lastT = 0; acc = 0;
     if (test) openOverlay('guide');
   };
-  [['#playBtn', false], ['#testBtn', true]].forEach(([id, t]) => { const el = $(id); let fired = 0; const h = (e) => { if (now() - fired < 400) return; fired = now(); go(e, t); }; el.addEventListener('touchend', h); el.addEventListener('click', h); });
+  [['#playBtn', false], ['#testBtn', true]].forEach(([id, t]) => {
+    const el = $(id); let fired = 0;
+    const h = (e) => { if (now() - fired < 400) return; fired = now(); go(e, t); };
+    el.addEventListener('touchend', h); el.addEventListener('click', h);
+  });
   $('#tb').addEventListener('pointerup', (e) => { e.preventDefault(); if (started) toggleOverlay(); });
   $('#pb').addEventListener('pointerup', (e) => { e.preventDefault(); if (!started) return; if (ovOpen && ovTab === 'palette') closeOverlay(); else openOverlay('palette'); });
-  palLoad(); setWorld('course');
+  palLoad(); tintLoad(); setWorld(DEFAULT_WORLD);
   requestAnimationFrame(frame);
 }
-window.__NS = { Sim, M1, setWorld, startCourseReplay, startCoursePerf, measureReach, courseRec, ANIM, openOverlay, closeOverlay, doCopy, buildReport, sim, Sim, CHK, TOUCH, M, owners, get started() { return started; }, P, startRenderTest, startBot, rep, ROLE_FLAGS, BTN, btnPos };
+
+window.__NS = {
+  Sim, Models, VFX, AudioEng, M1, M2, TINTS, vfx, audio,
+  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf,
+  measureReach, courseRec, runCopyCheck, ANIM, openOverlay, closeOverlay, doCopy, buildReport,
+  sim, CHK, TOUCH, M, owners, get started() { return started; }, P, startRenderTest, startBot, rep, ROLE_FLAGS, BTN, btnPos
+};
 boot();
 })();
