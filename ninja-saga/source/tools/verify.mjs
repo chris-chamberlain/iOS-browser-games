@@ -114,8 +114,16 @@ try {
 
   // M5 Gate (if target === M5)
   if (target === 'M5') {
-    const m5 = await ev('(() => { const r = window.__NS.Sim.runBossAndPortalTest(); return { pass: r.pass, rivalKilled: r.rivalKilled, rivalResetOk: r.rivalResetOk, mechKilled: r.mechKilled, mechPhase2Ok: r.mechPhase2Ok, mechResetOk: r.mechResetOk, portalReached: r.portalReached, same: r.same, nan: r.nan }; })()');
-    assert('M5 Bosses & Portal end-to-end', m5.pass && m5.same && !m5.nan, JSON.stringify(m5));
+    const m5Sim = await ev('(() => { const r = window.__NS.Sim.runBossAndPortalTest(); return { pass: r.pass, rivalKilled: r.rivalKilled, rivalResetOk: r.rivalResetOk, stanceSwapSeen: r.stanceSwapSeen, mechKilled: r.mechKilled, mechPhase2Ok: r.mechPhase2Ok, mechResetOk: r.mechResetOk, bossRoarEvent: r.bossRoarEvent, portalReached: r.portalReached, same: r.same, nan: r.nan, steps: r.steps }; })()');
+    await ev('window.__NS.warpTemple(528, -20, 5, 4)');
+    await sleep(220);
+    const z5 = await ev('({ calls: window.__NS.M.calls, tris: window.__NS.M.tris })');
+    await ev('window.__NS.warpTemple(572, -20, 6, 5)');
+    await sleep(220);
+    const z6 = await ev('({ calls: window.__NS.M.calls, tris: window.__NS.M.tris, pCap: Object.values(window.__NS.VFX.CAPS).reduce((a,b)=>a+b,0), cyanFlags: window.__NS.ROLE_FLAGS.length })');
+    const maxBossCalls = Math.max(z5.calls, z6.calls), maxBossTris = Math.max(z5.tris, z6.tris);
+    const m5 = Object.assign({}, m5Sim, { maxBossCalls, maxBossTris, pCap: z6.pCap, cyanFlags: z6.cyanFlags });
+    assert('M5 Bosses, Portal & Polish budgets', m5.pass && m5.same && !m5.nan && m5.maxBossCalls <= 120 && m5.maxBossTris <= 100000 && m5.pCap <= 640 && m5.cyanFlags === 0, JSON.stringify(m5));
   }
 
   assert('Zero runtime exceptions', logs.length === 0, JSON.stringify(logs));

@@ -47,6 +47,7 @@ const M1 = { reach: null, play: null, cbot: null, perf: null, camMin: 1e9, camCl
 const M2 = { combat: null, perf: null, pre: null };
 const M3 = { encounter: null, pre: null };
 const M4 = { temple: null, pre: null };
+const M5 = { boss: null, pre: null };
 const TOUCH = { down: 0, maxSim: 0, slideAJ: 0, cancels: 0, edgeCancels: 0, violations: 0, testT0: 0, testEnd: 0, testMax: 0, edgeDrags: 0, edgeDowns: 0, minX0: 1e9, taps: 0, holds: 0, prevN: 0, prevB: 0, result: null };
 
 /* ---------- input ---------- */
@@ -255,6 +256,8 @@ function cutMaterial() {
 }
 const CUT_ALPHA = 0.18;
 const matOutline = new THREE.ShaderMaterial({ vertexShader: VERT_OUT, fragmentShader: FRAG_OUT, uniforms: OUT_U, side: THREE.BackSide });
+const BOSS_OUT_U = { uPx: { value: 4 }, uTan: OUT_U.uTan, uInk: OUT_U.uInk, uFogCol: U.uFogCol, uFogNear: U.uFogNear, uFogFar: U.uFogFar };
+const matBossOutline = new THREE.ShaderMaterial({ vertexShader: VERT_OUT, fragmentShader: FRAG_OUT, uniforms: BOSS_OUT_U, side: THREE.BackSide });
 function colorGeom(geo, hex, role) {
   if (hex.toLowerCase() === PAL.cyan && role !== 'storm' && role !== 'ui') ROLE_FLAGS.push('cyan on ' + role);
   const c = hexRGB(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
@@ -553,18 +556,38 @@ const _flashWhite = hex3('#ffffff');
 const _flashOrange = hex3('#ff9f1c');
 const _flashBlue = hex3('#3b8fe0');
 
+// Pooled boss hazard visuals (zero per-frame allocations)
+const bossFxGroup = new THREE.Group(); scene.add(bossFxGroup);
+const rockPool = [];
+const rockMat = toonMaterial('env', 3, 0.08);
+const rockGeo = colorGeom(new THREE.DodecahedronGeometry(0.65, 0), '#4a4038', 'env');
+const rockShadMat = new THREE.MeshBasicMaterial({ color: 0x0b0d0c, transparent: true, opacity: 0.55, depthWrite: false });
+const rockShadGeo = new THREE.CircleGeometry(0.95, 12).rotateX(-Math.PI / 2);
+for (let i = 0; i < 6; i++) {
+  const rk = new THREE.Mesh(rockGeo, rockMat); rk.visible = false; bossFxGroup.add(rk);
+  const sh = new THREE.Mesh(rockShadGeo, rockShadMat); sh.visible = false; bossFxGroup.add(sh);
+  rockPool.push({ rk, sh });
+}
+const teleRingMat = new THREE.MeshBasicMaterial({ color: 0xff9f1c, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false });
+const teleRingMesh = new THREE.Mesh(new THREE.RingGeometry(0.82, 1.0, 24).rotateX(-Math.PI / 2), teleRingMat);
+teleRingMesh.visible = false; bossFxGroup.add(teleRingMesh);
+const coreBeamMat = new THREE.MeshBasicMaterial({ color: 0xffc864, transparent: true, opacity: 0.85, depthWrite: false });
+const coreBeamMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 1, 10).rotateX(Math.PI / 2), coreBeamMat);
+coreBeamMesh.visible = false; bossFxGroup.add(coreBeamMesh);
+
 function syncEntityViews(alpha) {
   const tSec = now() * 0.001, hasZones = !!sim.w.zones;
   // Zone streaming/culling: only current zone and direct neighbours are visible/rendered
   zoneGroups.forEach((g, z) => {
     g.visible = !hasZones || Math.abs(z - sim.zone) <= 1;
   });
+  let activeRing = null;
   for (let i = 0; i < sim.entities.length; i++) {
     const e = sim.entities[i];
     let v = entityViews.get(e.id);
     if (!v) {
       const mdlId = 'mdl_' + e.kind;
-      v = Models.makeModel(mdlId, { makeEnemyMat, matOutline, hexRGB, PAL, ROLE_FLAGS });
+      v = Models.makeModel(mdlId, { makeEnemyMat, matOutline, matBossOutline, hexRGB, PAL, ROLE_FLAGS });
       entityGroup.add(v.root);
       entityViews.set(e.id, v);
     }
@@ -582,8 +605,35 @@ function syncEntityViews(alpha) {
     } else {
       v.mat.uniforms.uFlash.value = 0;
     }
+    if (e.ringTele) activeRing = e.ringTele;
     Models.animateEntity(v, e, tSec);
   }
+  // Boss hazard pools: falling rocks + floor shadows, telegraph ring, core beam
+  for (let i = 0; i < rockPool.length; i++) {
+    const rp = rockPool[i], rk = sim.fallingRocks[i];
+    if (rk) {
+      rp.rk.visible = true; rp.rk.position.set(rk.x, rk.y + 0.5, rk.z);
+      const sc = rk.landed ? Math.max(0.15, rk.debrisT / 45) : 1;
+      rp.rk.scale.setScalar(sc);
+      rp.sh.visible = !rk.landed; rp.sh.position.set(rk.x, rk.groundY + 0.04, rk.z);
+    } else {
+      rp.rk.visible = false; rp.sh.visible = false;
+    }
+  }
+  if (activeRing) {
+    teleRingMesh.visible = true;
+    teleRingMesh.position.set(activeRing.x, activeRing.y, activeRing.z);
+    teleRingMesh.scale.setScalar(activeRing.r);
+    teleRingMat.opacity = 0.4 + Math.sin(tSec * 18) * 0.2;
+  } else teleRingMesh.visible = false;
+  if (sim.coreBeam) {
+    const cb = sim.coreBeam;
+    coreBeamMesh.visible = true;
+    coreBeamMesh.position.set(cb.ox + Math.sin(cb.yaw) * cb.len * 0.5, cb.oy, cb.oz + Math.cos(cb.yaw) * cb.len * 0.5);
+    coreBeamMesh.rotation.y = cb.yaw;
+    coreBeamMesh.scale.set(1 + Math.sin(tSec * 30) * 0.15, 1 + Math.sin(tSec * 30) * 0.15, cb.len);
+  } else coreBeamMesh.visible = false;
+
   breakMeshes.forEach((m, boxId) => {
     const b = sim.w.boxes[boxId];
     if (b) m.visible = !b.broken;
@@ -759,6 +809,7 @@ function stepOnce() {
     audio.handleEvent(ev);
     if (ev.type === 'death') triggerDeathFade();
     if (ev.type === 'lantern' && ev.bed) audio.crossfadeBed(ev.bed);
+    if (ev.type === 'portal_clear' && !rep.play && !rep.bot) showEndScreen();
   }
   if (sim.needles < TOUCH.prevN) TOUCH.prevN = sim.needles; if (sim.boulders < TOUCH.prevB) TOUCH.prevB = sim.boulders;
   if (!rep.play && !rep.bot && !rep.pilot && TOUCH.result === 'running') { TOUCH.taps += sim.needles - TOUCH.prevN; TOUCH.holds += sim.boulders - TOUCH.prevB; }
@@ -766,6 +817,13 @@ function stepOnce() {
   if (rep.pilot && sim.finishStep) Sim.reset(sim, 'course');
   if (rep.play && rep.i >= rep.data.length) finishReplay();
   else if (rep.bot && sim.step >= rep.botN) finishBot();
+}
+
+function showEndScreen() {
+  const sec = Math.floor(sim.step / 60), m = Math.floor(sec / 60), s = String(sec % 60).padStart(2, '0');
+  const killed = sim.entities.filter(e => !e.alive).length;
+  $('#endStats').textContent = `Time ${m}:${s} · Deaths ${sim.deaths} · Enemies defeated ${killed}/${sim.entities.length}`;
+  $('#end').style.display = 'flex';
 }
 
 function triggerDeathFade() {
@@ -779,6 +837,10 @@ function stopReplayModes() { rep.rec = rep.play = rep.bot = rep.pilot = rep.aren
 function setWorld(name) {
   Sim.reset(sim, name);
   vfx.clearDecals();
+  $('#end').style.display = 'none';
+  skyMat.uniforms.uTop.value.copy(hex3(PALNOW.skyTop));
+  skyMat.uniforms.uHor.value.copy(hex3(PALNOW.horizon));
+  U.uFogCol.value.copy(hex3(PALNOW.fog));
   rebuildWorldScene(name);
   camera.position.set(sim.cx, sim.cy, sim.cz);
 }
@@ -817,6 +879,14 @@ function finishReplay() {
     rep.status = 'temple replay ' + (ok ? 'PASS' : 'FAIL');
     finished('M4 Ruined Temple playthrough finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
   }
+  if (rep.kind === 'boss') {
+    const pre = M5.pre;
+    const same = h === pre.hash;
+    const ok = pre.pass && same && !sim.nan;
+    M5.boss = Object.assign({}, pre, { same, browserPass: ok, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, calls: M.calls, tris: M.tris });
+    rep.status = 'boss replay ' + (ok ? 'PASS' : 'FAIL');
+    finished('M5 Bosses & Portal replay finished: ' + (ok ? 'PASS' : 'FAIL') + '.'); return;
+  }
   const ok = h === rep.recHash && !sim.nan && sim.respawns === 0 && rep.maxInt <= 50;
   CHK.replay = { kind: 'recorded', pass: ok, same: h === rep.recHash, nan: sim.nan, kill: sim.respawns, maxInt: Math.round(rep.maxInt), maxAt: rep.maxAt, steps: rep.data.length };
   rep.status = 'replay ' + (ok ? 'PASS' : 'FAIL');
@@ -851,8 +921,15 @@ function startColonnadeReplay() {
 function startTempleReplay() {
   stopReplayModes();
   M4.pre = Sim.runTempleBot();
-  setWorld('temple');
+  setWorld('temple_m4');
   rep.kind = 'temple'; rep.data = M4.pre.rec; rep.recHash = M4.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'temple replay running'; closeOverlay();
+}
+function startBossReplay() {
+  stopReplayModes();
+  M5.pre = Sim.runBossAndPortalTest();
+  setWorld('temple');
+  sim.x = sim.px = 500; sim.y = sim.py = -20; sim.z = sim.pz = 0; sim.cp = 4; sim.lanternLit[3] = true; sim.zone = 4; Sim.snapCam(sim);
+  rep.kind = 'boss'; rep.data = M5.pre.rec; rep.recHash = M5.pre.hash; rep.i = 0; rep.maxInt = 0; rep.maxAt = 0; rep.fr = 0; rep.play = true; rep.status = 'boss replay running'; closeOverlay();
 }
 function startArenaPerf() {
   stopReplayModes(); setWorld('arena'); floorMode = false; lpm = false; if (ladderStep !== 0) setLadder(0);
@@ -872,16 +949,36 @@ function startCoursePerf() {
 }
 
 // HUD state cache (DOM writes only when changed)
-const HUD_CACHE = { hpPct: -1, breathVis: false, breathSec: -1, breathOff: -1, breathLow: false, vigOp: -1, uw: false, lastBeat: 0 };
+const HUD_CACHE = { hpPct: -1, breathVis: false, breathSec: -1, breathOff: -1, breathLow: false, vigOp: -1, uw: false, lastBeat: 0, bossVis: false, bossName: '', bossPct: -1 };
 const _projV = new THREE.Vector3();
 const _zoneRim = new THREE.Vector3();
 const _zoneFog = new THREE.Vector3();
+const _portalTop = hex3('#24a8b0');
+const _portalHor = hex3('#ff9f1c');
+const _portalFog = hex3('#208b91');
 
 function updateHud() {
   const pct = Math.round((sim.hp / sim.maxHp) * 200) / 200; // 0.5% steps
   if (pct !== HUD_CACHE.hpPct) {
     HUD_CACHE.hpPct = pct;
     $('#hp i').style.transform = `scaleX(${clamp(pct, 0, 1)})`;
+  }
+  // Boss HP bar
+  let activeBoss = null;
+  for (let i = 0; i < sim.entities.length; i++) {
+    const e = sim.entities[i];
+    if (!e.alive) continue;
+    if ((e.kind === 'rival' && sim.rivalStarted) || (e.kind === 'mech' && sim.mechStarted)) { activeBoss = e; break; }
+  }
+  const bossVis = !!activeBoss;
+  if (bossVis !== HUD_CACHE.bossVis) { HUD_CACHE.bossVis = bossVis; $('#bossHp').style.display = bossVis ? 'block' : 'none'; }
+  if (activeBoss) {
+    const bn = activeBoss.kind === 'rival'
+      ? `RIVAL FIGHTER · ${activeBoss.stance.toUpperCase()}`
+      : `MECH ZOMBIE${activeBoss.phase === 2 ? ' · PHASE 2' : ''}`;
+    if (bn !== HUD_CACHE.bossName) { HUD_CACHE.bossName = bn; $('#bossName').textContent = bn; }
+    const bp = Math.round((activeBoss.hp / activeBoss.maxHp) * 200) / 200;
+    if (bp !== HUD_CACHE.bossPct) { HUD_CACHE.bossPct = bp; $('#bossHp .bar i').style.transform = `scaleX(${clamp(bp, 0, 1)})`; }
   }
   // Breath ring + low-breath dark teal vignette (last 5 s) + underwater audio filter
   const showBreath = sim.submerged || sim.breath < Sim.T.breathMax - 0.05;
@@ -926,8 +1023,15 @@ function renderFrame(alpha, dt) {
   waterMat.uniforms.uTime.value = tSec;
   lavaVolMat.uniforms.uTime.value = tSec;
 
-  // Smooth per-zone rim & fog color transition when inside the Ruined Temple
-  if (s.w.zones && s.w.zones[s.zone] && !s.portalOpen) {
+  // Portal reveal: blend dusk sky + fog to bright orange & teal over 5 s after Mech Zombie falls
+  if (s.portalOpen) {
+    const pt = clamp(s.portalTimer / 5, 0, 1);
+    skyMat.uniforms.uTop.value.copy(hex3(PALNOW.skyTop)).lerp(_portalTop, pt);
+    skyMat.uniforms.uHor.value.copy(hex3(PALNOW.horizon)).lerp(_portalHor, pt);
+    U.uFogCol.value.lerp(_portalFog, Math.min(1, dt * 0.004));
+    U.uRim.value.lerp(_portalHor, Math.min(1, dt * 0.004));
+  } else if (s.w.zones && s.w.zones[s.zone]) {
+    // Smooth per-zone rim & fog color transition inside the Ruined Temple
     const zd = s.w.zones[s.zone], zf = Math.min(1, dt * 0.003);
     const rc = hexRGB(zd.rim), fc = hexRGB(zd.fog);
     _zoneRim.set(rc[0], rc[1], rc[2]); _zoneFog.set(fc[0], fc[1], fc[2]);
@@ -1110,6 +1214,8 @@ function touchTicks() {
 
 function checkRows() {
   const R = [];
+  const m5b = M5.boss;
+  R.push(['m5boss', 'M5 Bosses & Portal', m5b ? (m5b.browserPass ? 'PASS' : 'FAIL') : 'PENDING', m5b ? `rival killed ${m5b.rivalKilled}, rival reset ${m5b.rivalResetOk}, swap ${m5b.stanceSwapSeen}f, mech killed ${m5b.mechKilled}, phase2+2xcore ${m5b.mechPhase2Ok}, mech reset ${m5b.mechResetOk}, portal ${m5b.portalReached}, same ${m5b.same}, ${m5b.calls} draws, ${m5b.tris} tris` : '']);
   const m4t = M4.temple;
   R.push(['m4temple', 'M4 Ruined Temple bot', m4t ? (m4t.browserPass ? 'PASS' : 'FAIL') : 'PENDING', m4t ? `lanterns ${m4t.lanternsReached}/5, swim1 spare ${m4t.swim1Spare}s, swim2 spare ${m4t.swim2Spare}s, bubbles ${m4t.bubblesGot}/2, rats ${m4t.ratsTotal}, soldiers ${m4t.soldiersTotal}, same ${m4t.same}, ${m4t.calls} draws, ${m4t.tris} tris` : '']);
   const m3e = M3.encounter;
@@ -1181,8 +1287,11 @@ function renderOverlay(force) {
   if (ovTab === 'guide') {
     const au = CHK.audio; reportText = buildReport();
     body = `<div class="scroll">
-<p class="intro"><b>Worlds.</b> Switch between active milestone testbeds.</p>
-<div class="row wrap"><button data-act="temple">M4 Ruined Temple</button><button data-act="colonnade">M3 Colonnade</button><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
+<p class="intro"><b>Worlds &amp; Warps.</b> Play the full Ruined Temple or jump straight to any milestone testbed or boss arena.</p>
+<div class="row wrap"><button data-act="temple">Ruined Temple (Full)</button><button data-act="warprival">Warp: Rival</button><button data-act="warpmech">Warp: Mech Zombie</button><button data-act="warpswim">Warp: Crypts Swim</button></div>
+<div class="row wrap"><button data-act="colonnade">M3 Colonnade</button><button data-act="arena">M2 Dummy Arena</button><button data-act="cplay">M1 Test Course</button><button data-act="field">M0 Field</button></div>
+<div class="step">${badge('m5boss')} <b>M5-1 &middot; Bosses &amp; Portal replay</b><p>Defeats Rival Fighter (220 HP, Water/Fire stances, 40f swap, bridge seals) and Mech Zombie (600 HP, 90f invulnerable Phase 2 roar, 2x back core, Steam Vent, Chain Combo, Core Beam), verifies boss reset on death, and enters the Portal.</p>
+<div class="row wrap"><button data-act="m5boss">Run M5 replay</button></div>${detail('m5boss')}</div>
 <div class="step">${badge('m4temple')} <b>M4-1 &middot; Ruined Temple playthrough</b><p>Traverses all 8 zones from Gate Approach to Mech Hall entrance, lights all 5 proximity lanterns, verifies 40 m and 72 m swims with 2 air bubbles, hazards, and zone streaming budgets.</p>
 <div class="row wrap"><button data-act="m4temple">Run M4 replay</button></div>${detail('m4temple')}</div>
 <div class="step">${badge('m3enc')} <b>M3-1 &middot; Colonnade encounter replay</b><p>Fights 2 Zombie Foot-Soldiers and 3 Plague Rats end to end. Checks exact telegraph frames (18f rat crouch, 30f soldier raise, 24f recover), Earth Needle rat clear, Earth Boulder soldier stagger, and defeated persistence after respawn.</p>
@@ -1209,7 +1318,7 @@ ladder ${ladderStep + 1} (x${LADDER[ladderStep]})${floorMode ? '  FLOOR' : ''}
 world ${sim.world}  zone ${sim.zone}:${zName}  hp ${sim.hp}/${sim.maxHp}  breath ${f1(sim.breath)}s
 clip ${ANIM.clip}  atk ${sim.atkKind || '-'}#${sim.atkFrame}  hitstop ${sim.hitstop}
 lock ${sim.lock ? '#' + sim.lockId : 'off'}  needles ${sim.needles}  boulders ${sim.boulders}
-particles emb:${pc.embers} spk:${pc.sparks} ear:${pc.earth} dsh:${pc.dash} dis:${pc.dissolve} dec:${pc.decals}
+particles emb:${pc.embers} spk:${pc.sparks} ear:${pc.earth} dsh:${pc.dash} dis:${pc.dissolve} bos:${pc.boss} dec:${pc.decals}
 voices ${audio.A.voices}  cyan flags ${ROLE_FLAGS.length}  pointers ${ow.join(', ') || '-'}</pre>`;
     M.max = 0;
   } else if (ovTab === 'palette') {
@@ -1238,6 +1347,12 @@ ov.addEventListener('input', (e) => {
   PALNOW[el.dataset.pal] = el.value; PALAPPLY[el.dataset.pal](el.value); palSave();
   const c = ov.querySelector('#pv-' + el.dataset.pal); if (c) c.textContent = el.value;
 });
+function warpTemple(x, y, zone, cp) {
+  stopReplayModes(); setWorld('temple');
+  sim.x = sim.px = x; sim.y = sim.py = y; sim.z = sim.pz = 0; sim.zone = zone; sim.cp = cp;
+  for (let i = 0; i < cp; i++) sim.lanternLit[i] = true;
+  Sim.snapCam(sim); closeOverlay();
+}
 ov.addEventListener('pointerup', (e) => {
   const b = e.target.closest('button'); if (!b || b.dataset.act === 'copy') return;
   e.preventDefault();
@@ -1248,6 +1363,10 @@ ov.addEventListener('pointerup', (e) => {
   const a = b.dataset.act;
   if (a === 'close') { closeOverlay(); return; }
   else if (a === 'temple') restartTemple();
+  else if (a === 'warpswim') warpTemple(336, -24, 3, 3);
+  else if (a === 'warprival') warpTemple(502, -20, 4, 4);
+  else if (a === 'warpmech') warpTemple(558, -20, 6, 5);
+  else if (a === 'm5boss') startBossReplay();
   else if (a === 'm4temple') startTempleReplay();
   else if (a === 'colonnade') restartColonnade();
   else if (a === 'm3enc') startColonnadeReplay();
@@ -1337,7 +1456,7 @@ function updateInfo(t) {
   } else if (started && sim.world === 'colonnade') {
     const alive = sim.entities.filter(e => e.alive).length;
     h = `Colonnade &middot; enemies ${alive}/${sim.entities.length} &middot; hp ${sim.hp} &middot; lantern ${sim.lanternLit[0] ? 'lit' : 'unlit'}`;
-  } else if (started && sim.world === 'temple') {
+  } else if (started && (sim.world === 'temple' || sim.world === 'temple_m4')) {
     const zName = sim.w.zones && sim.w.zones[sim.zone] ? sim.w.zones[sim.zone].name : 'Temple';
     const lit = sim.lanternLit.filter(Boolean).length;
     h = `${zName} &middot; lanterns ${lit}/${sim.w.cps.length} &middot; hp ${sim.hp}`;
@@ -1415,6 +1534,8 @@ function boot() {
     const h = (e) => { if (now() - fired < 400) return; fired = now(); go(e, t); };
     el.addEventListener('touchend', h); el.addEventListener('click', h);
   });
+  $('#replayBtn').addEventListener('click', () => { $('#end').style.display = 'none'; restartTemple(); });
+  $('#endTestBtn').addEventListener('click', () => { $('#end').style.display = 'none'; openOverlay('guide'); });
   $('#tb').addEventListener('pointerup', (e) => { e.preventDefault(); if (started) toggleOverlay(); });
   $('#pb').addEventListener('pointerup', (e) => { e.preventDefault(); if (!started) return; if (ovOpen && ovTab === 'palette') closeOverlay(); else openOverlay('palette'); });
   palLoad(); tintLoad(); setWorld(DEFAULT_WORLD);
@@ -1422,8 +1543,8 @@ function boot() {
 }
 
 window.__NS = {
-  Sim, Models, VFX, AudioEng, M1, M2, M3, M4, TINTS, vfx, audio,
-  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf, startColonnadeReplay, startTempleReplay, restartTemple,
+  Sim, Models, VFX, AudioEng, M1, M2, M3, M4, M5, TINTS, vfx, audio,
+  setWorld, startCourseReplay, startCoursePerf, startCombatReplay, startArenaPerf, startColonnadeReplay, startTempleReplay, startBossReplay, restartTemple, warpTemple,
   measureReach, courseRec, runCopyCheck, ANIM, openOverlay, closeOverlay, doCopy, buildReport,
   sim, CHK, TOUCH, M, owners, get started() { return started; }, P, startRenderTest, startBot, rep, ROLE_FLAGS, BTN, btnPos
 };

@@ -32,10 +32,12 @@ const Sim = (function () {
     dash_strike: { startup: 6, active: 5, recovery: 14, cancel: 0, dmg: 14, hitstop: 5, step: 0.0, reach: 1.65, r: 0.82, next: null,       launch: false, heavyStagger: false }
   };
 
-  // Enemy tuning table from Character and Combat Spec
+  // Enemy & Boss tuning table from Character and Combat Spec
   const ENEMY = {
-    rat:     { hp: 20, speed: 6.0, turnRate: 9.0, detect: 10, atkRange: 2.6, telegraph: 18, active: 8,  recover: 12, cd: 90,  dmg: 6,  heavyHit: false, r: 0.25, h: 0.5, heavy: false },
-    soldier: { hp: 60, speed: 2.5, turnRate: 2.2, detect: 8,  atkRange: 2.1, telegraph: 30, active: 6,  recover: 24, cd: 150, dmg: 15, heavyHit: true,  r: 0.40, h: 1.8, heavy: true }
+    rat:     { hp: 20,  speed: 6.0, turnRate: 9.0, detect: 10, atkRange: 2.6, telegraph: 18, active: 8,  recover: 12, cd: 90,  dmg: 6,  heavyHit: false, r: 0.25, h: 0.5, heavy: false },
+    soldier: { hp: 60,  speed: 2.5, turnRate: 2.2, detect: 8,  atkRange: 2.1, telegraph: 30, active: 6,  recover: 24, cd: 150, dmg: 15, heavyHit: true,  r: 0.40, h: 1.8, heavy: true },
+    rival:   { hp: 220, speed: 5.2, turnRate: 7.0, detect: 24, atkRange: 3.4, stanceSwap: 40, r: 0.45, h: 2.1, heavy: true },
+    mech:    { hp: 600, speed: 2.4, turnRate: 2.0, detect: 30, atkRange: 4.4, roarFrames: 90, p1Pause: 60, p2Pause: 36, r: 1.20, h: 4.0, heavy: true }
   };
 
   const B = { ATK: 1, JMP: 2, DSH: 4, EAR: 8, LCK: 16 };
@@ -216,6 +218,13 @@ const Sim = (function () {
     return dx * dx + dy * dy + dz * dz <= rr * rr;
   }
 
+  function setZoneSeals(w, zone, sealed) {
+    for (let i = 0; i < w.boxes.length; i++) {
+      const b = w.boxes[i];
+      if (b.tag === 'seal' && b.zone === zone) b.broken = !sealed;
+    }
+  }
+
   /* ---------- entities & combat ---------- */
   function makeEntities(defs) {
     return (defs || []).map((d, idx) => {
@@ -242,7 +251,10 @@ const Sim = (function () {
         clip: 'idle_loop',
         ai: 'idle', aiT: 0, cd: 0, atkDidHit: false,
         lastTelegraph: 0, lastRecover: 0,
-        orbitDir: (idx % 2 === 0 ? 1 : -1)
+        orbitDir: (idx % 2 === 0 ? 1 : -1),
+        // Boss fields (Rival Fighter & Mech Zombie)
+        stance: 'water', stanceCount: 0, phase: 1, atkName: '', atkStep: 0,
+        lastStanceSwap: 0, lastRoarFrames: 0, ringTele: null
       };
     });
   }
@@ -288,6 +300,21 @@ const Sim = (function () {
 
   function damageEntity(s, e, dmg, hitstop, opts) {
     if (!e.alive) return false;
+    // Mech Zombie is invulnerable during its 90-frame Phase 2 roar
+    if (e.kind === 'mech' && e.ai === 'phase_roar') return false;
+
+    // Mech Zombie Phase 2 exposed back core takes 2x damage from behind
+    let coreHit = false;
+    if (e.kind === 'mech' && e.phase === 2) {
+      const ax = (opts && opts.fromX !== undefined) ? opts.fromX : s.x;
+      const az = (opts && opts.fromZ !== undefined) ? opts.fromZ : s.z;
+      const toAx = ax - e.x, toAz = az - e.z, toLen = Math.hypot(toAx, toAz) || 1;
+      const fwdX = Math.sin(e.yaw), fwdZ = Math.cos(e.yaw);
+      if ((toAx * fwdX + toAz * fwdZ) / toLen < -0.2) {
+        dmg *= 2; coreHit = true;
+      }
+    }
+
     e.hp = Math.max(0, e.hp - dmg);
     e.hitsTaken++;
     e.lastDmg = dmg;
@@ -299,34 +326,53 @@ const Sim = (function () {
 
     const dx = e.x - s.x, dz = e.z - s.z, dl = Math.hypot(dx, dz) || 1;
     const nx = dx / dl, nz = dz / dl;
+    const isBoss = e.kind === 'rival' || e.kind === 'mech';
 
     if (opts && opts.launch && !e.heavy) {
       e.vy = 6.5; e.grounded = false; e.vx = nx * 4.5; e.vz = nz * 4.5; e.launchT = 30;
       e.stagger = Math.max(e.stagger, 20); e.ai = 'chase'; e.aiT = 0; e.teleFlash = 0; e.clip = 'flinch';
     } else if (opts && opts.heavyStagger && e.heavy) {
-      e.stagger = 45; e.vx = nx * 2.5; e.vz = nz * 2.5;
-      e.ai = 'chase'; e.aiT = 0; e.teleFlash = 0; e.clip = 'flinch';
+      e.stagger = isBoss ? 18 : 45; e.vx = nx * (isBoss ? 1.2 : 2.5); e.vz = nz * (isBoss ? 1.2 : 2.5);
+      if (!isBoss) { e.ai = 'chase'; e.aiT = 0; e.teleFlash = 0; e.clip = 'flinch'; }
       emit(s, { type: 'stagger', x: e.x, y: e.y + e.h * 0.6, z: e.z, id: e.id });
     } else if (!e.heavy && opts && opts.staggerLight !== false) {
       e.stagger = Math.max(e.stagger, 14); e.vx = nx * 2.0; e.vz = nz * 2.0;
       e.ai = 'chase'; e.aiT = 0; e.teleFlash = 0; e.clip = 'flinch';
     } else {
-      e.vx = nx * 0.8; e.vz = nz * 0.8;
+      e.vx = nx * (isBoss ? 0.3 : 0.8); e.vz = nz * (isBoss ? 0.3 : 0.8);
     }
 
     emit(s, {
       type: 'hit', x: e.x, y: e.y + e.h * 0.55, z: e.z,
       dmg, move: (opts && opts.move) || 'hit',
       finisher: !!(opts && opts.move === 'attack_3'),
-      heavy: !!(opts && opts.heavyStagger),
-      id: e.id
+      heavy: !!(opts && opts.heavyStagger) || coreHit,
+      coreHit, id: e.id
     });
     s.hitsLanded++;
 
+    // Mech Zombie triggers 90-frame invulnerable Phase 2 roar at 300 HP (lock-on holds!)
+    if (e.kind === 'mech' && e.phase === 1 && e.hp > 0 && e.hp <= 300) {
+      e.ai = 'phase_roar'; e.aiT = 0; e.atkName = ''; e.clip = 'phase_roar';
+      e.teleFlash = 1; e.teleCol = '#ff9f1c'; e.ringTele = null;
+      s.fallingRocks.length = 0; s.coreBeam = null;
+      emit(s, { type: 'boss_roar', x: e.x, y: e.y + 2.5, z: e.z });
+    }
+
     if (e.hp <= 0) {
       e.alive = false;
+      e.ringTele = null;
       e.respawnT = (e.kind === 'dummy' || e.kind === 'dummy_heavy') ? 180 : 0;
       if (s.lockId === e.id) { s.lockId = 0; s.lock = false; }
+      if (e.kind === 'rival') {
+        s.rivalDefeated = true;
+        setZoneSeals(s.w, 5, false);
+      } else if (e.kind === 'mech') {
+        s.mechDefeated = true; s.portalOpen = true; s.portalTimer = 0;
+        s.steamActive = false; s.steamTimer = 0; s.coreBeam = null; s.fallingRocks.length = 0;
+        setZoneSeals(s.w, 6, false);
+        emit(s, { type: 'portal_open', x: 627, y: -14, z: 0 });
+      }
       emit(s, { type: 'defeat', x: e.x, y: e.y, z: e.z, kind: e.kind, id: e.id });
     }
     return true;
@@ -472,7 +518,9 @@ const Sim = (function () {
     // restore any broken/sealed boxes on world reset
     for (let i = 0; i < s.w.boxes.length; i++) {
       const b = s.w.boxes[i];
-      b.broken = b.tag === 'seal'; // arena bridge seals start open until triggered; portal seal handled below
+      // Zone 5 bridge seals start open until Rival fight starts; Zone 6 portal seal stays closed until Mech dies
+      if (b.tag === 'seal') b.broken = b.zone !== 6;
+      else b.broken = false;
     }
 
     const sp = s.w.spawn;
@@ -488,7 +536,7 @@ const Sim = (function () {
     s.dash = 0; s.dashUsed = false; s.ddx = 0; s.ddz = 0;
     s.wallRun = 0; s.wallRunUsed = false; s.wnx = 0; s.wnz = 0; s.wcStep = -99; s.wallHit = false; s.lockH = 0;
     s.inWater = false; s.submerged = false; s.waterTop = -999; s.breath = T.breathMax; s.waterLeap = 0;
-    s.lavaDotAcc = 0; s.breathDmgAcc = 0; s.inHazard = false; s.zone = 0;
+    s.lavaDotAcc = 0; s.breathDmgAcc = 0; s.steamDotAcc = 0; s.inHazard = false; s.zone = 0;
     s.bubbleCd = s.w.bubbles.map(() => 0);
 
     // health & combat
@@ -539,20 +587,37 @@ const Sim = (function () {
     s.airJumps = 1; s.dashUsed = false; s.coyote = T.coyote; s.jbuf = 0; s.lockH = 0;
     s.atk = 0; s.atkKind = null; s.atkFrame = 0; s.atkBuf = 0; s.hitstop = 0; s.stun = 0; s.invuln = 0;
     s.needleCast = 0; s.boulderCharging = false; s.boulderCharge = 0; s.boulderQueued = false; s.boulderPos = null;
-    s.projs.length = 0; s.fallingRocks.length = 0; s.steamActive = false; s.coreBeam = null;
+    s.projs.length = 0; s.fallingRocks.length = 0; s.steamActive = false; s.steamTimer = 0; s.coreBeam = null;
     s.lock = false; s.lockId = 0;
     s.hp = s.maxHp; s.breath = T.breathMax; s.inWater = false; s.submerged = false; s.waterLeap = 0;
-    s.lavaDotAcc = 0; s.breathDmgAcc = 0;
+    s.lavaDotAcc = 0; s.breathDmgAcc = 0; s.steamDotAcc = 0;
     for (let i = 0; i < s.bubbleCd.length; i++) s.bubbleCd[i] = 0;
     s.yaw = s.pyaw = c.yaw === undefined ? Math.PI / 2 : c.yaw;
     s.gapNear = w.gaps.map(() => false);
-    // Defeated regular enemies STAY defeated! Living regular enemies return to guard spots.
+    // Boss reset rules: Rival resets to 220 HP & bridge reopens; Mech resets to 600 HP Phase 1
+    if (s.rivalStarted && !s.rivalDefeated) {
+      s.rivalStarted = false;
+      setZoneSeals(w, 5, false);
+    }
+    if (s.mechStarted && !s.mechDefeated) {
+      s.mechStarted = false;
+      setZoneSeals(w, 6, true);
+    }
+    // Defeated regular enemies STAY defeated! Living enemies return to guard spots; unbeaten bosses reset to full HP.
     for (let i = 0; i < s.entities.length; i++) {
       const e = s.entities[i];
       if (!e.alive) continue;
       if (e.kind === 'rat' || e.kind === 'soldier') {
         e.x = e.px = e.sx; e.y = e.py = e.sy; e.z = e.pz = e.sz;
         e.vx = e.vy = e.vz = 0; e.ai = 'idle'; e.aiT = 0; e.cd = 0; e.stagger = 0; e.teleFlash = 0; e.clip = 'idle_loop';
+      } else if (e.kind === 'rival' && !s.rivalDefeated) {
+        e.hp = e.maxHp; e.x = e.px = e.sx; e.y = e.py = e.sy; e.z = e.pz = e.sz;
+        e.vx = e.vy = e.vz = 0; e.ai = 'idle'; e.aiT = 0; e.cd = 0; e.stagger = 0; e.teleFlash = 0;
+        e.stance = 'water'; e.stanceCount = 0; e.atkName = ''; e.ringTele = null; e.clip = 'idle_loop';
+      } else if (e.kind === 'mech' && !s.mechDefeated) {
+        e.hp = e.maxHp; e.phase = 1; e.x = e.px = e.sx; e.y = e.py = e.sy; e.z = e.pz = e.sz;
+        e.vx = e.vy = e.vz = 0; e.ai = 'idle'; e.aiT = 0; e.cd = 0; e.stagger = 0; e.teleFlash = 0;
+        e.atkName = ''; e.atkStep = 0; e.ringTele = null; e.clip = 'idle_loop';
       }
     }
     s.respawns++; snapCam(s);
@@ -680,7 +745,7 @@ const Sim = (function () {
       }
       if (hitE) {
         damageEntity(s, hitE, p.dmg, p.hitstop, {
-          move: p.kind,
+          move: p.kind, fromX: p.x, fromZ: p.z,
           heavyStagger: p.kind === 'boulder',
           staggerLight: p.kind === 'boulder'
         });
@@ -870,6 +935,328 @@ const Sim = (function () {
     e.clip = 'walk_loop';
   }
 
+  function stepRivalAI(s, e) {
+    const cfg = ENEMY.rival;
+    const dx = s.x - e.x, dz = s.z - e.z, dist = Math.hypot(dx, dz) || 0.001;
+    const nx = dx / dist, nz = dz / dist;
+    if (e.cd > 0) e.cd--;
+    e.teleFlash = 0; e.ringTele = null;
+
+    if (e.ai === 'idle') {
+      e.clip = 'idle_loop';
+      if (s.x >= 519 && s.x <= 545 && Math.abs(s.y - e.y) < 4) {
+        s.rivalStarted = true;
+        setZoneSeals(s.w, 5, true);
+        e.ai = 'chase'; e.aiT = 0; e.cd = 30;
+        emit(s, { type: 'boss_start', kind: 'rival', x: e.x, y: e.y, z: e.z });
+      }
+      return;
+    }
+
+    if (e.ai === 'stance_swap') {
+      e.aiT++;
+      e.clip = 'stance_swap';
+      e.vx *= 0.7; e.vz *= 0.7;
+      e.teleFlash = 0.35;
+      e.teleCol = e.stance === 'water' ? '#ff9f1c' : '#3b8fe0';
+      if (e.aiT >= cfg.stanceSwap) {
+        e.lastStanceSwap = e.aiT;
+        e.stance = e.stance === 'water' ? 'fire' : 'water';
+        e.stanceCount = 0;
+        e.ai = 'chase'; e.aiT = 0; e.cd = 24;
+      }
+      return;
+    }
+
+    const MOVES = {
+      tide_sweep:  { tele: 24, act: 8,  rec: 18, dmg: 14, col: '#3b8fe0', heavy: false },
+      wave_lunge:  { tele: 30, act: 12, rec: 20, dmg: 16, col: '#3b8fe0', heavy: true  },
+      cinder_fist: { tele: 20, act: 8,  rec: 26, dmg: 18, col: '#ff9f1c', heavy: true  },
+      flame_burst: { tele: 36, act: 8,  rec: 24, dmg: 22, col: '#ff9f1c', heavy: true  }
+    };
+    const mv = MOVES[e.atkName];
+
+    if (e.ai === 'telegraph' && mv) {
+      e.aiT++;
+      e.clip = e.atkName + '_tele';
+      e.teleFlash = clamp(e.aiT / mv.tele, 0.25, 1);
+      e.teleCol = mv.col;
+      e.vx *= 0.7; e.vz *= 0.7;
+      e.yaw = wrapPi(e.yaw + wrapPi(Math.atan2(nx, nz) - e.yaw) * Math.min(1, cfg.turnRate * 0.5 * STEP));
+      if (e.atkName === 'flame_burst') e.ringTele = { x: e.x, y: e.y + 0.08, z: e.z, r: 3.8, col: '#ff9f1c' };
+      if (e.aiT >= mv.tele) {
+        e.lastTelegraph = e.aiT;
+        e.ai = 'active'; e.aiT = 0; e.atkDidHit = false;
+        if (e.atkName === 'wave_lunge') { e.vx = Math.sin(e.yaw) * 14.5; e.vz = Math.cos(e.yaw) * 14.5; }
+        if (e.atkName === 'flame_burst') emit(s, { type: 'boss_slam', x: e.x, y: e.y + 0.3, z: e.z });
+      }
+      return;
+    }
+
+    if (e.ai === 'active' && mv) {
+      e.aiT++;
+      e.clip = e.atkName;
+      if (e.atkName !== 'wave_lunge') { e.vx *= 0.75; e.vz *= 0.75; }
+      if (!e.atkDidHit) {
+        let hit = false;
+        if (e.atkName === 'tide_sweep') {
+          hit = dist <= 3.6 && s.y <= e.y + 0.85; // low arc: jump over!
+        } else if (e.atkName === 'wave_lunge') {
+          hit = dist <= e.r + T.radius + 0.65 && Math.abs(s.y - e.y) < 1.5;
+        } else if (e.atkName === 'cinder_fist') {
+          const hx = e.x + Math.sin(e.yaw) * 1.4, hz = e.z + Math.cos(e.yaw) * 1.4;
+          hit = Math.hypot(s.x - hx, s.z - hz) <= 1.25 + T.radius && Math.abs(s.y - e.y) < 1.8;
+        } else if (e.atkName === 'flame_burst') {
+          hit = dist <= 3.8 && Math.abs(s.y - e.y) < 2.2;
+        }
+        if (hit) { e.atkDidHit = true; damageStorm(s, mv.dmg, mv.heavy, e.x, e.z); }
+      }
+      if (e.aiT >= mv.act) { e.ai = 'recover'; e.aiT = 0; }
+      return;
+    }
+
+    if (e.ai === 'recover' && mv) {
+      e.aiT++;
+      e.clip = 'recover';
+      e.vx *= 0.75; e.vz *= 0.75;
+      if (e.aiT >= mv.rec) {
+        e.lastRecover = e.aiT;
+        e.stanceCount++;
+        if (e.stanceCount >= 2) {
+          e.ai = 'stance_swap'; e.aiT = 0; e.atkName = '';
+        } else {
+          e.ai = 'chase'; e.aiT = 0; e.cd = 36;
+        }
+      }
+      return;
+    }
+
+    // Chase Storm inside Rival Arena
+    const wantYaw = Math.atan2(nx, nz);
+    e.yaw = wrapPi(e.yaw + wrapPi(wantYaw - e.yaw) * Math.min(1, cfg.turnRate * STEP));
+    if (e.cd === 0 && dist <= (e.stance === 'water' ? 6.5 : 4.2)) {
+      if (e.stance === 'water') e.atkName = (e.stanceCount === 0 ? 'tide_sweep' : 'wave_lunge');
+      else e.atkName = (e.stanceCount === 0 ? 'cinder_fist' : 'flame_burst');
+      e.ai = 'telegraph'; e.aiT = 0;
+      return;
+    }
+    e.vx = nx * cfg.speed; e.vz = nz * cfg.speed;
+    e.clip = 'run_loop';
+  }
+
+  function stepMechAI(s, e) {
+    const cfg = ENEMY.mech;
+    const dx = s.x - e.x, dz = s.z - e.z, dist = Math.hypot(dx, dz) || 0.001;
+    const nx = dx / dist, nz = dz / dist;
+    if (e.cd > 0) e.cd--;
+    e.teleFlash = 0; e.ringTele = null;
+
+    if (e.ai === 'idle') {
+      e.clip = 'idle_loop';
+      if (s.x >= 562 && s.x <= 598 && Math.abs(s.y - e.y) < 5) {
+        s.mechStarted = true;
+        e.ai = 'chase'; e.aiT = 0; e.cd = 40;
+        emit(s, { type: 'boss_start', kind: 'mech', x: e.x, y: e.y, z: e.z });
+      }
+      return;
+    }
+
+    if (e.ai === 'phase_roar') {
+      e.aiT++;
+      e.clip = 'phase_roar';
+      e.vx *= 0.6; e.vz *= 0.6;
+      e.teleFlash = 0.75 + 0.25 * Math.sin(e.aiT * 0.4);
+      e.teleCol = '#ff9f1c';
+      if (e.aiT >= cfg.roarFrames) {
+        e.lastRoarFrames = e.aiT;
+        e.phase = 2;
+        e.ai = 'chase'; e.aiT = 0; e.cd = cfg.p2Pause; e.atkStep = 0;
+      }
+      return;
+    }
+
+    const pause = e.phase === 2 ? cfg.p2Pause : cfg.p1Pause;
+
+    if (e.ai === 'telegraph') {
+      e.aiT++;
+      e.clip = e.atkName + '_tele';
+      e.vx *= 0.7; e.vz *= 0.7;
+      e.teleCol = '#ff9f1c';
+      // Slow turn during wind-up so strafing around exposes back core
+      e.yaw = wrapPi(e.yaw + wrapPi(Math.atan2(nx, nz) - e.yaw) * Math.min(1, cfg.turnRate * 0.3 * STEP));
+      let teleLen = 40;
+      if (e.atkName === 'piston_slam') { teleLen = 40; e.ringTele = { x: e.x + Math.sin(e.yaw) * 2.0, y: e.y + 0.08, z: e.z + Math.cos(e.yaw) * 2.0, r: 3.8, col: '#ff9f1c' }; }
+      else if (e.atkName === 'wide_sweep') teleLen = 34;
+      else if (e.atkName === 'rubble_drop') teleLen = 50;
+      else if (e.atkName === 'steam_vent') teleLen = 30;
+      else if (e.atkName === 'chain_combo') teleLen = e.atkStep === 0 ? 24 : 18;
+      else if (e.atkName === 'core_beam') teleLen = 60;
+      e.teleFlash = clamp(e.aiT / teleLen, 0.25, 1);
+
+      if (e.aiT >= teleLen) {
+        e.lastTelegraph = e.aiT;
+        e.ai = 'active'; e.aiT = 0; e.atkDidHit = false;
+        if (e.atkName === 'rubble_drop') {
+          addShake(s, 24);
+          for (let k = 0; k < 5; k++) {
+            const rx = clamp(s.x + (rand(s) - 0.5) * 10, 560, 595);
+            const rz = clamp(s.z + (rand(s) - 0.5) * 10, -11, 11);
+            s.fallingRocks.push({ x: rx, y: -8 + k * 1.4, z: rz, vy: -2, groundY: -20, r: 0.95, dmg: 12, landed: false, debrisT: 0 });
+          }
+          emit(s, { type: 'boss_slam', x: e.x, y: e.y + 0.5, z: e.z });
+        } else if (e.atkName === 'steam_vent') {
+          s.steamActive = true; s.steamTimer = 180;
+          emit(s, { type: 'boss_slam', x: e.x, y: e.y + 0.3, z: e.z });
+        } else if (e.atkName === 'core_beam') {
+          s.coreBeam = { ox: e.x, oy: e.y + 2.0, oz: e.z, yaw: e.yaw, len: 18, t: 36, dmg: 28 };
+          emit(s, { type: 'boss_slam', x: e.x, y: e.y + 2.0, z: e.z });
+        } else if (e.atkName === 'piston_slam') {
+          addShake(s, 22);
+          emit(s, { type: 'boss_slam', x: e.x + Math.sin(e.yaw) * 2.0, y: e.y + 0.2, z: e.z + Math.cos(e.yaw) * 2.0 });
+        }
+      }
+      return;
+    }
+
+    if (e.ai === 'active') {
+      e.aiT++;
+      e.clip = e.atkName;
+      e.vx *= 0.75; e.vz *= 0.75;
+      let actLen = 10, recLen = 24;
+      if (e.atkName === 'piston_slam') {
+        actLen = 8; recLen = 30;
+        if (!e.atkDidHit) {
+          const sx0 = e.x + Math.sin(e.yaw) * 2.0, sz0 = e.z + Math.cos(e.yaw) * 2.0;
+          if (Math.hypot(s.x - sx0, s.z - sz0) <= 3.8 && Math.abs(s.y - e.y) < 1.8) {
+            e.atkDidHit = true; damageStorm(s, 20, true, sx0, sz0);
+          }
+        }
+      } else if (e.atkName === 'wide_sweep') {
+        actLen = 10; recLen = 22;
+        if (!e.atkDidHit && dist <= 4.5 && s.y <= e.y + 0.9) {
+          e.atkDidHit = true; damageStorm(s, 16, true, e.x, e.z);
+        }
+      } else if (e.atkName === 'rubble_drop') {
+        actLen = 14; recLen = 24;
+      } else if (e.atkName === 'steam_vent') {
+        actLen = 12; recLen = 20;
+      } else if (e.atkName === 'chain_combo') {
+        actLen = 8; recLen = 18;
+        if (!e.atkDidHit) {
+          const hx = e.x + Math.sin(e.yaw) * 2.2, hz = e.z + Math.cos(e.yaw) * 2.2;
+          if (Math.hypot(s.x - hx, s.z - hz) <= 2.3 && Math.abs(s.y - e.y) < 2.2) {
+            e.atkDidHit = true; damageStorm(s, 14, e.atkStep === 2, e.x, e.z);
+          }
+        }
+      } else if (e.atkName === 'core_beam') {
+        actLen = 36; recLen = 30;
+      }
+
+      if (e.aiT >= actLen) {
+        if (e.atkName === 'chain_combo' && e.atkStep < 2) {
+          e.atkStep++; e.ai = 'telegraph'; e.aiT = 0; e.atkDidHit = false;
+        } else {
+          e.ai = 'recover'; e.aiT = 0; e.lastRecover = recLen;
+        }
+      }
+      return;
+    }
+
+    if (e.ai === 'recover') {
+      e.aiT++;
+      e.clip = 'recover';
+      e.vx *= 0.75; e.vz *= 0.75;
+      if (e.aiT >= (e.lastRecover || 24)) {
+        e.ai = 'chase'; e.aiT = 0; e.cd = pause;
+      }
+      return;
+    }
+
+    // Advance slowly toward Storm
+    const wantYaw = Math.atan2(nx, nz);
+    const diff = wrapPi(wantYaw - e.yaw);
+    e.yaw = wrapPi(e.yaw + clamp(diff, -cfg.turnRate * STEP, cfg.turnRate * STEP));
+
+    if (e.cd === 0) {
+      const p1Seq = ['piston_slam', 'wide_sweep', 'rubble_drop'];
+      const p2Seq = ['steam_vent', 'chain_combo', 'core_beam'];
+      const seq = e.phase === 2 ? p2Seq : p1Seq;
+      e.atkName = seq[e.atkStep % seq.length];
+      e.atkStep = e.atkName === 'chain_combo' ? 0 : (e.atkStep + 1);
+      if (e.atkName === 'piston_slam' || e.atkName === 'wide_sweep' || e.atkName === 'chain_combo') {
+        if (dist <= 5.2) { e.ai = 'telegraph'; e.aiT = 0; return; }
+      } else {
+        e.ai = 'telegraph'; e.aiT = 0; return;
+      }
+    }
+    e.vx = Math.sin(e.yaw) * cfg.speed; e.vz = Math.cos(e.yaw) * cfg.speed;
+    e.clip = 'walk_loop';
+  }
+
+  function stepBossHazards(s, w) {
+    // 1. Falling rocks from Mech Zombie Rubble Drop
+    for (let i = s.fallingRocks.length - 1; i >= 0; i--) {
+      const rk = s.fallingRocks[i];
+      if (!rk.landed) {
+        rk.vy = Math.max(-24, rk.vy - 24 * STEP);
+        rk.y += rk.vy * STEP;
+        if (rk.y <= rk.groundY) {
+          rk.y = rk.groundY; rk.landed = true; rk.debrisT = 45;
+          if (Math.hypot(s.x - rk.x, s.z - rk.z) <= rk.r + T.radius && Math.abs(s.y - rk.groundY) < 1.8) {
+            damageStorm(s, rk.dmg, false, rk.x, rk.z);
+          }
+          emit(s, { type: 'break', x: rk.x, y: rk.groundY + 0.4, z: rk.z, w: 1, h: 1, d: 1 });
+        }
+      } else {
+        rk.debrisT--;
+        if (rk.debrisT <= 0) s.fallingRocks.splice(i, 1);
+      }
+    }
+    // 2. Steam Vent glowing tiles in Mech Hall (10 dmg/s while active)
+    if (s.steamActive) {
+      s.steamTimer--;
+      if (s.steamTimer <= 0) s.steamActive = false;
+      else if (s.zone === 6 && s.grounded) {
+        let onTile = false;
+        for (let tx = 564; tx <= 592 && !onTile; tx += 7) {
+          for (let tz = -8; tz <= 8 && !onTile; tz += 8) {
+            if (Math.abs(s.x - tx) <= 1.6 && Math.abs(s.z - tz) <= 1.6) onTile = true;
+          }
+        }
+        if (onTile) {
+          s.steamDotAcc += 10 * STEP;
+          if (s.steamDotAcc >= 1) {
+            const d = Math.floor(s.steamDotAcc); s.steamDotAcc -= d;
+            damageStorm(s, d, false, s.x, s.z, { ignoreInvuln: true, noInvuln: true, noKnockback: true, dot: true });
+          }
+        } else s.steamDotAcc = 0;
+      }
+    }
+    // 3. Core Beam directional line test
+    if (s.coreBeam) {
+      const cb = s.coreBeam;
+      cb.t--;
+      const ex = cb.ox + Math.sin(cb.yaw) * cb.len, ez = cb.oz + Math.cos(cb.yaw) * cb.len;
+      const d2 = segPointDist2(cb.ox, cb.oy, cb.oz, ex, cb.oy, ez, s.x, s.y + 0.9, s.z);
+      if (d2 <= (0.85 + T.radius) * (0.85 + T.radius)) {
+        damageStorm(s, cb.dmg, true, cb.ox, cb.oz);
+      }
+      if (cb.t <= 0) s.coreBeam = null;
+    }
+    // 4. Portal reveal timer & walk-in slice completion
+    if (s.portalOpen) {
+      s.portalTimer = Math.min(5, s.portalTimer + STEP);
+      if (!s.portalCleared && w.portal) {
+        const pd = Math.hypot(s.x - w.portal.x, s.z - w.portal.z);
+        if (pd <= (w.portal.r || 2.5) && Math.abs(s.y - w.portal.y) < 3.0) {
+          s.portalCleared = true;
+          if (!s.finishStep) s.finishStep = s.step + 1;
+          emit(s, { type: 'portal_clear', x: w.portal.x, y: w.portal.y, z: w.portal.z });
+        }
+      }
+    }
+  }
+
   function stepEntities(s, w) {
     for (let i = 0; i < s.entities.length; i++) {
       const e = s.entities[i];
@@ -892,8 +1279,10 @@ const Sim = (function () {
 
       if (e.kind === 'rat') stepRatAI(s, e);
       else if (e.kind === 'soldier') stepSoldierAI(s, e);
+      else if (e.kind === 'rival') stepRivalAI(s, e);
+      else if (e.kind === 'mech') stepMechAI(s, e);
 
-      const isActiveAI = (e.kind === 'rat' || e.kind === 'soldier') && e.stagger === 0 && e.ai === 'chase';
+      const isActiveAI = (e.kind === 'rat' || e.kind === 'soldier' || e.kind === 'rival' || e.kind === 'mech') && e.stagger === 0 && (e.ai === 'chase' || (e.kind === 'rival' && e.ai === 'active' && e.atkName === 'wave_lunge'));
       if (!isActiveAI) {
         const damp = e.grounded ? Math.max(0, 1 - 12 * STEP) : Math.max(0, 1 - 2 * STEP);
         e.vx *= damp; e.vz *= damp;
@@ -1322,9 +1711,10 @@ const Sim = (function () {
       }
     }
 
-    // World continues even during Storm hitstop: projectiles, entities, camera, shake
+    // World continues even during Storm hitstop: projectiles, entities, boss hazards, camera, shake
     stepProjectiles(s, w);
     stepEntities(s, w);
+    stepBossHazards(s, w);
 
     s.prevBits = bits;
 
@@ -1341,11 +1731,12 @@ const Sim = (function () {
 
     const lk = Math.min(1, 3 * STEP);
     const lt = getEntity(s, s.lockId);
+    const inArena = isArenaHere(s, w);
     let tx, ty, tz;
     if (lt && lt.alive) {
       // Frame Storm and target together; in arenas bias target toward right so Storm sits on left third
-      const midFrac = w.isArena ? 0.36 : 0.28;
-      const rightBias = w.isArena ? 1.1 : 0;
+      const midFrac = inArena ? 0.36 : 0.28;
+      const rightBias = inArena ? 1.1 : 0;
       const cy = Math.cos(s.yawOff * DEG), sy = Math.sin(s.yawOff * DEG);
       tx = s.x + (lt.x - s.x) * midFrac + cy * rightBias;
       ty = s.y + 1.2 + ((lt.y + lt.h * 0.5) - (s.y + 1.2)) * 0.25;
@@ -1674,7 +2065,8 @@ const Sim = (function () {
       if (name === 'course') worlds[name] = makeWorld(courseDef());
       else if (name === 'arena') worlds[name] = makeWorld(arenaDef());
       else if (name === 'colonnade') worlds[name] = makeWorld(colonnadeDef());
-      else if (name === 'temple') worlds[name] = makeWorld(templeDef(false));
+      else if (name === 'temple') worlds[name] = makeWorld(templeDef(true));
+      else if (name === 'temple_m4') worlds[name] = makeWorld(templeDef(false));
       else worlds[name] = makeWorld({ name: 'field', boxes: [[-100, 100, -10, 0, -100, 100, 'ground']], spawn: SPAWN });
     }
     return worlds[name];
@@ -2025,7 +2417,7 @@ const Sim = (function () {
 
   /* ---------- M4 Ruined Temple bot playthrough (Gate Approach -> Mech Hall L5) ---------- */
   function runTempleBot() {
-    const s = create('temple');
+    const s = create('temple_m4');
     const rec = [];
     const ratsTotal = s.entities.filter(e => e.kind === 'rat').length;
     const soldiersTotal = s.entities.filter(e => e.kind === 'soldier').length;
@@ -2123,7 +2515,7 @@ const Sim = (function () {
 
     const lanternsReached = s.lanternLit.filter(Boolean).length;
     const h1 = hash(s);
-    const rep = replayList('temple', rec);
+    const rep = replayList('temple_m4', rec);
     const same = rep.hash === h1;
     const enemyCountOk = ratsTotal === 14 && soldiersTotal === 5;
     const swimOk = swim1Spare >= 15 && swim2Spare >= 12 && bubblesGot >= 2;
@@ -2136,6 +2528,140 @@ const Sim = (function () {
       swim1Spare, swim2Spare, bubblesGot, swimOk,
       deaths: s.deaths, respawns: s.respawns,
       steps: rec.length, rec, hash: h1
+    };
+  }
+
+  /* ---------- M5 Bosses (Rival Fighter + Mech Zombie) & Portal end-to-end verification ---------- */
+  function runBossAndPortalTest() {
+    // 1. Rival Fighter reset test (seal activates -> damage Rival -> kill Storm -> Rival resets to 220 HP & bridge reopens)
+    const rr = create('temple');
+    rr.x = rr.px = 500; rr.y = rr.py = -20; rr.z = rr.pz = 0; rr.cp = 4; rr.lanternLit[3] = true; rr.zone = 4; snapCam(rr);
+    for (let i = 0; i < 200; i++) step(rr, { sx: 1, sy: 0, bits: 0, dx: 0, dy: 0 });
+    const rival = rr.entities.find(e => e.kind === 'rival');
+    const rivalSealedDuringFight = rr.rivalStarted && rr.w.boxes.some(b => b.tag === 'seal' && b.zone === 5 && !b.broken);
+    damageEntity(rr, rival, 80, 4, { move: 'attack_3' });
+    const rivalHurtHp = rival.hp;
+    damageStorm(rr, 200, true, rival.x, rival.z, { ignoreInvuln: true });
+    const rivalResetOk = rivalSealedDuringFight && rivalHurtHp === 140 && rival.hp === 220 && !rr.rivalStarted &&
+      rr.w.boxes.filter(b => b.tag === 'seal' && b.zone === 5).every(b => b.broken);
+
+    // 2. Mech Zombie Phase 2 roar (90 f invulnerable, lock-on holds), 2x back core, & Storm death reset to 600 HP Phase 1
+    const mr = create('temple');
+    mr.x = mr.px = 572; mr.y = mr.py = -20; mr.z = mr.pz = 0; mr.cp = 5; mr.lanternLit[4] = true; mr.zone = 6; snapCam(mr);
+    const mechR = mr.entities.find(e => e.kind === 'mech');
+    step(mr, { sx: 1, sy: 0, bits: 0, dx: 0, dy: 0 });
+    // Acquire lock-on before Phase 2 transition
+    mr.lock = true; mr.lockId = mechR.id;
+    damageEntity(mr, mechR, 320, 4, { move: 'attack_3' });
+    const roarStarted = mechR.ai === 'phase_roar';
+    const invulnDuringRoar = !damageEntity(mr, mechR, 50, 4, { move: 'attack_3' }) && mechR.hp === 280;
+    for (let i = 0; i < 95; i++) step(mr, { sx: 0, sy: 0, bits: 0, dx: 0, dy: 0 });
+    const roarFramesOk = mechR.lastRoarFrames === ENEMY.mech.roarFrames && mechR.phase === 2;
+    const lockHeldAcrossPhase = mr.lock && mr.lockId === mechR.id;
+    // Test 2x back-core damage: place Storm behind Mech Zombie
+    const bx = mechR.x - Math.sin(mechR.yaw) * 2.0, bz = mechR.z - Math.cos(mechR.yaw) * 2.0;
+    const hpBeforeBack = mechR.hp;
+    damageEntity(mr, mechR, 18, 4, { move: 'attack_3', fromX: bx, fromZ: bz });
+    const backCore2xOk = (hpBeforeBack - mechR.hp) === 36;
+    // Kill Storm -> verify Mech resets to 600 HP Phase 1
+    damageStorm(mr, 200, true, mechR.x, mechR.z, { ignoreInvuln: true });
+    const mechResetOk = mechR.hp === 600 && mechR.phase === 1 && !mr.mechStarted;
+    const mechPhase2Ok = roarStarted && invulnDuringRoar && roarFramesOk && lockHeldAcrossPhase && backCore2xOk;
+
+    // 3. Full recorded boss & portal run (L4 -> defeat Rival -> L5 -> defeat Mech Zombie -> climb stairs -> Portal cleared)
+    const s = create('temple');
+    s.x = s.px = 500; s.y = s.py = -20; s.z = s.pz = 0; s.cp = 4; s.lanternLit[3] = true; s.zone = 4; snapCam(s);
+    const rec = [];
+    let earT = 0, stanceSwapSeen = 0, bossRoarEvent = false, portalOpenEvent = false;
+
+    for (let i = 0; i < 5400; i++) {
+      let sx = 0, sy = 0, bits = 0;
+      const riv = s.entities.find(e => e.kind === 'rival');
+      const mec = s.entities.find(e => e.kind === 'mech');
+
+      if (riv && riv.alive) {
+        if (!s.rivalStarted) {
+          sx = 1; sy = clamp(s.z * 0.6, -0.5, 0.5);
+        } else {
+          const dx = riv.x - s.x, dz = riv.z - s.z, dist = Math.hypot(dx, dz) || 1;
+          const nx = dx / dist, nz = dz / dist;
+          if (!s.lock && dist <= T.lockAcquire && i % 12 === 0) bits |= B.LCK;
+          if (riv.ai === 'telegraph' && riv.atkName === 'tide_sweep' && riv.aiT >= 20 && s.grounded) {
+            sx = nx * 0.2; bits |= B.JMP; // jump over Tide Sweep!
+          } else if (riv.ai === 'telegraph' && (riv.atkName === 'flame_burst' || riv.atkName === 'wave_lunge') && dist < 4.4 && s.dash === 0) {
+            sx = -nz; sy = -nx; bits |= B.DSH; // dash away/sideways!
+          } else if (riv.ai === 'stance_swap' || riv.ai === 'recover') {
+            if (dist > 1.7) { sx = nx; sy = -nz; }
+            else if (i % 6 === 0) bits |= B.ATK;
+          } else if (dist > 6.0) {
+            sx = nx; sy = -nz;
+          } else if (dist < 4.5) {
+            sx = -nx * 0.7 - nz * 0.4; sy = nz * 0.7 - nx * 0.4;
+          } else {
+            sx = -nz * 0.6; sy = -nx * 0.6;
+          }
+          if (s.needleCd === 0 && s.needleCast === 0 && dist <= 12) {
+            if (earT < 3) { bits |= B.EAR; earT++; } else earT = 0;
+          } else earT = 0;
+        }
+      } else if (mec && mec.alive) {
+        if (!s.mechStarted) {
+          sx = 1; sy = clamp(s.z * 0.6, -0.5, 0.5);
+        } else {
+          const dx = mec.x - s.x, dz = mec.z - s.z, dist = Math.hypot(dx, dz) || 1;
+          const nx = dx / dist, nz = dz / dist;
+          if (!s.lock && dist <= T.lockAcquire && i % 12 === 0) bits |= B.LCK;
+          // Strafe around Mech Zombie (especially during Core Beam or Phase 2 to hit back core!)
+          const strafeX = -nz, strafeZ = nx;
+          if (mec.ai === 'telegraph' && mec.atkName === 'wide_sweep' && mec.aiT >= 28 && dist < 5 && s.grounded) {
+            bits |= B.JMP;
+          } else if ((s.coreBeam || mec.atkName === 'core_beam') && s.dash === 0 && i % 20 === 0) {
+            sx = strafeX; sy = -strafeZ; bits |= B.DSH;
+          } else if (dist > 7.5) {
+            sx = nx * 0.8 + strafeX * 0.5; sy = -nz * 0.8 - strafeZ * 0.5;
+          } else if (dist < 4.6) {
+            sx = -nx * 0.5 + strafeX * 0.8; sy = nz * 0.5 - strafeZ * 0.8;
+          } else {
+            sx = strafeX; sy = -strafeZ;
+          }
+          if (s.needleCd === 0 && s.needleCast === 0 && dist <= 13 && mec.ai !== 'phase_roar') {
+            if (earT < 3) { bits |= B.EAR; earT++; } else earT = 0;
+          } else earT = 0;
+        }
+      } else {
+        // Both bosses defeated -> walk up Zone 7 stairs into Portal Ring Gate!
+        sx = 1; sy = clamp(s.z * 0.7, -0.7, 0.7);
+      }
+
+      const snap = { sx, sy, bits, dx: 0, dy: 0 };
+      rec.push(snap);
+      step(s, snap);
+
+      if (riv && riv.lastStanceSwap > 0) stanceSwapSeen = riv.lastStanceSwap;
+      for (let evI = 0; evI < s.events.length; evI++) {
+        if (s.events[evI].type === 'boss_roar') bossRoarEvent = true;
+        if (s.events[evI].type === 'portal_open') portalOpenEvent = true;
+      }
+      if (s.portalCleared) break;
+    }
+
+    // Verify deterministic replay from the exact same L4 starting state
+    const repS = create('temple');
+    repS.x = repS.px = 500; repS.y = repS.py = -20; repS.z = repS.pz = 0; repS.cp = 4; repS.lanternLit[3] = true; repS.zone = 4; snapCam(repS);
+    for (let i = 0; i < rec.length; i++) step(repS, rec[i]);
+    const h1 = hash(s), same = hash(repS) === h1;
+
+    const rivalKilled = s.rivalDefeated;
+    const mechKilled = s.mechDefeated;
+    const portalReached = s.portalOpen && s.portalCleared && portalOpenEvent;
+    const pass = rivalKilled && rivalResetOk && mechKilled && mechPhase2Ok && mechResetOk && bossRoarEvent && portalReached && same && !s.nan;
+
+    return {
+      pass, same, nan: s.nan,
+      rivalKilled, rivalResetOk, stanceSwapSeen,
+      mechKilled, mechPhase2Ok, mechResetOk, bossRoarEvent,
+      portalReached, portalOpenEvent,
+      deaths: s.deaths, steps: rec.length, rec, hash: h1
     };
   }
 
@@ -2216,7 +2742,7 @@ const Sim = (function () {
     STEP, T, ATK, ENEMY, B, SPAWN, CW,
     create, reset, step, hash, getEntity, damageStorm,
     scripted, runScripted, pilot, drive, runPilot, replayList,
-    measure, runCombatTest, measureAttackFrames, runColonnadeTest, runTempleBot,
+    measure, runCombatTest, measureAttackFrames, runColonnadeTest, runTempleBot, runBossAndPortalTest,
     getWorld, rebuildWorld, wrapPi, boxDist, isCut, snapCam
   };
 })();

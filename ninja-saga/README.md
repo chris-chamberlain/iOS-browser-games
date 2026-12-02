@@ -2,7 +2,7 @@
 
 3D action platformer for iPhone Safari, landscape. Built with Three.js (inlined, no CDN).
 
-Current build: M4-01 Ruined Temple (all 8 zones, 5 proximity lanterns, 14 Plague Rats + 5 Zombie Foot-Soldiers, hazards, 40 m & 72 m swims + bubbles, zone streaming).
+Current build: M5-01 Complete Ruined Temple vertical slice (all 8 zones, 5 lanterns, combat combo + Earth magic + lock-on, Plague Rats & Zombie Foot-Soldiers, Rival Fighter & two-phase Mech Zombie bosses, 5 s Portal reveal & completion screen, 1.03 MB self-contained HTML).
 
 Play: https://chris-chamberlain.github.io/ios-browser-games/ninja-saga/
 On iPhone, open the link in Safari, tap Share, Add to Home Screen, then launch from the icon for full screen.

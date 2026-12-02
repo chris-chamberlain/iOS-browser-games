@@ -248,6 +248,114 @@ const Models = (function () {
     return { root, body, armL, armR, legL, legR, anchors: { anchor_weapon: anchorWeapon }, mat, kind: 'soldier' };
   }
 
+  // Rival Fighter mini-boss: 2.1 m obsidian warrior with lava veins, teal braids (#1c7c86), blue water flame L & orange fire flame R, 4 px outline
+  function makeRival(deps) {
+    const { makeEnemyMat, matBossOutline, matOutline, hexRGB, PAL, ROLE_FLAGS } = deps;
+    const outM = matBossOutline || matOutline;
+    const root = new THREE.Group();
+    const mat = makeEnemyMat();
+    const body = new THREE.Group(); body.position.y = 1.02; root.add(body);
+    const part = (geo, hex, x, y, z, rx, rz) => {
+      if (rx) geo.rotateX(rx);
+      if (rz) geo.rotateZ(rz);
+      geo.translate(x, y, z);
+      return paintSolid(geo, hex, hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan);
+    };
+    const torsoGeo = mergeParts([
+      part(new THREE.CapsuleGeometry(0.28, 0.56, 4, 10), '#1f2326', 0, 0.36, 0),
+      // Glowing lava-vein chest streaks
+      part(new THREE.BoxGeometry(0.06, 0.42, 0.32), '#ff9f1c', 0.08, 0.42, 0.06, 0, 0.2),
+      part(new THREE.BoxGeometry(0.05, 0.36, 0.32), '#ff9f1c', -0.09, 0.34, 0.06, 0, -0.22),
+      // Basalt shoulder plates
+      part(new THREE.BoxGeometry(0.28, 0.22, 0.32), '#2b3033', 0.38, 0.68, 0),
+      part(new THREE.BoxGeometry(0.28, 0.22, 0.32), '#2b3033', -0.38, 0.68, 0),
+      // Head + dark teal hair braids (never #00f5d4)
+      part(new THREE.SphereGeometry(0.21, 10, 8), '#2c3035', 0, 0.94, 0),
+      part(new THREE.ConeGeometry(0.11, 0.48, 6), '#1c7c86', 0.12, 0.78, -0.18, 0.35),
+      part(new THREE.ConeGeometry(0.11, 0.48, 6), '#1c7c86', -0.12, 0.78, -0.18, 0.35),
+      part(new THREE.BoxGeometry(0.06, 0.04, 0.04), '#ff9f1c', 0.07, 0.96, 0.19),
+      part(new THREE.BoxGeometry(0.06, 0.04, 0.04), '#3b8fe0', -0.07, 0.96, 0.19)
+    ]);
+    const tm = new THREE.Mesh(torsoGeo, mat); body.add(tm);
+    tm.add(new THREE.Mesh(torsoGeo, outM));
+
+    const armL = new THREE.Group(); armL.position.set(0.4, 0.62, 0); body.add(armL);
+    armL.add(new THREE.Mesh(part(new THREE.CapsuleGeometry(0.1, 0.48, 4, 8), '#23282b', 0, -0.28, 0), mat));
+    const anchorHandL = new THREE.Group(); anchorHandL.name = 'anchor_hand_l'; anchorHandL.position.set(0, -0.58, 0.08); armL.add(anchorHandL);
+    const waterFlame = new THREE.Mesh(paintSolid(new THREE.OctahedronGeometry(0.22, 1), '#3b8fe0', hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan), mat);
+    anchorHandL.add(waterFlame);
+
+    const armR = new THREE.Group(); armR.position.set(-0.4, 0.62, 0); body.add(armR);
+    armR.add(new THREE.Mesh(part(new THREE.CapsuleGeometry(0.1, 0.48, 4, 8), '#23282b', 0, -0.28, 0), mat));
+    const anchorHandR = new THREE.Group(); anchorHandR.name = 'anchor_hand_r'; anchorHandR.position.set(0, -0.58, 0.08); armR.add(anchorHandR);
+    const fireFlame = new THREE.Mesh(paintSolid(new THREE.OctahedronGeometry(0.22, 1), '#ff9f1c', hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan), mat);
+    anchorHandR.add(fireFlame);
+
+    const legL = new THREE.Group(); legL.position.set(0.16, -0.05, 0); body.add(legL);
+    legL.add(new THREE.Mesh(part(new THREE.CapsuleGeometry(0.11, 0.66, 4, 8), '#1c2023', 0, -0.45, 0), mat));
+    const legR = new THREE.Group(); legR.position.set(-0.16, -0.05, 0); body.add(legR);
+    legR.add(new THREE.Mesh(part(new THREE.CapsuleGeometry(0.11, 0.66, 4, 8), '#1c2023', 0, -0.45, 0), mat));
+
+    return {
+      root, body, armL, armR, legL, legR, waterFlame, fireFlame,
+      anchors: { anchor_hand_l: anchorHandL, anchor_hand_r: anchorHandR }, mat, kind: 'rival'
+    };
+  }
+
+  // Mech Zombie two-phase boss: massive 4.0 m silhouette, piston arms, glowing visor, exposed Phase 2 back core on anchor_core, 4 px outline
+  function makeMech(deps) {
+    const { makeEnemyMat, matBossOutline, matOutline, hexRGB, PAL, ROLE_FLAGS } = deps;
+    const outM = matBossOutline || matOutline;
+    const root = new THREE.Group();
+    const mat = makeEnemyMat();
+    const body = new THREE.Group(); body.position.y = 1.65; root.add(body);
+    const part = (geo, hex, x, y, z, rx) => {
+      if (rx) geo.rotateX(rx);
+      geo.translate(x, y, z);
+      return paintSolid(geo, hex, hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan);
+    };
+    const hullGeo = mergeParts([
+      part(new THREE.BoxGeometry(1.8, 1.85, 1.35), '#2c312e', 0, 0.9, 0),
+      part(new THREE.BoxGeometry(2.2, 0.55, 1.45), '#3c403c', 0, 1.72, 0.08),
+      part(new THREE.BoxGeometry(0.62, 0.65, 0.72), '#484f45', 0, 2.08, 0.35),
+      part(new THREE.BoxGeometry(0.48, 0.14, 0.08), '#ff9f1c', 0, 2.12, 0.72),
+      part(new THREE.CylinderGeometry(0.16, 0.16, 0.8, 8), '#3b3228', 0.62, 2.25, -0.35),
+      part(new THREE.CylinderGeometry(0.16, 0.16, 0.8, 8), '#3b3228', -0.62, 2.25, -0.35)
+    ]);
+    const hm = new THREE.Mesh(hullGeo, mat); body.add(hm);
+    hm.add(new THREE.Mesh(hullGeo, outM));
+
+    // Exposed back core on anchor_core (glows brightly in Phase 2!)
+    const anchorCore = new THREE.Group(); anchorCore.name = 'anchor_core'; anchorCore.position.set(0, 1.05, -0.78); body.add(anchorCore);
+    const coreMesh = new THREE.Mesh(paintSolid(new THREE.OctahedronGeometry(0.48, 1), '#ff9f1c', hexRGB, 'enemy', ROLE_FLAGS, PAL.cyan), mat);
+    coreMesh.visible = false;
+    anchorCore.add(coreMesh);
+
+    const makePistonArm = (side) => {
+      const g = new THREE.Group(); g.position.set(side * 1.28, 1.45, 0.12); body.add(g);
+      const ag = mergeParts([
+        part(new THREE.CylinderGeometry(0.24, 0.22, 1.2, 8), '#373c39', 0, -0.6, 0),
+        part(new THREE.BoxGeometry(0.58, 0.72, 0.62), '#4a433d', 0, -1.45, 0.08),
+        part(new THREE.BoxGeometry(0.62, 0.12, 0.14), '#ff9f1c', 0, -1.55, 0.36)
+      ]);
+      const m = new THREE.Mesh(ag, mat); g.add(m);
+      m.add(new THREE.Mesh(ag, outM));
+      return g;
+    };
+    const armL = makePistonArm(1);
+    const armR = makePistonArm(-1);
+
+    const legL = new THREE.Group(); legL.position.set(0.58, -0.1, 0); body.add(legL);
+    legL.add(new THREE.Mesh(part(new THREE.BoxGeometry(0.54, 1.55, 0.65), '#222624', 0, -0.78, 0), mat));
+    const legR = new THREE.Group(); legR.position.set(-0.58, -0.1, 0); body.add(legR);
+    legR.add(new THREE.Mesh(part(new THREE.BoxGeometry(0.54, 1.55, 0.65), '#222624', 0, -0.78, 0), mat));
+
+    return {
+      root, body, armL, armR, legL, legR, coreMesh,
+      anchors: { anchor_core: anchorCore }, mat, kind: 'mech'
+    };
+  }
+
   function animateEntity(v, e, timeSec) {
     if (!v || !v.body) return;
     if (e.kind === 'rat') {
@@ -263,7 +371,6 @@ const Models = (function () {
         v.body.scale.set(1, 1, 1); v.body.rotation.x = 0;
       }
       if (v.tail) v.tail.rotation.y = Math.sin(timeSec * 10 + e.id) * 0.35;
-      if (v.legs) for (let i = 0; i < v.legs.length; i++) v.legs[i].rotation.x = spd > 0.5 ? Math.sin(timeSec * 18 + i * 1.6) * 0.6 : 0;
     } else if (e.kind === 'soldier') {
       const spd = Math.hypot(e.vx, e.vz);
       if (e.clip === 'raise') {
@@ -285,6 +392,47 @@ const Models = (function () {
         v.armR.rotation.x = 0.2 + s * 0.4; v.armL.rotation.x = 0.2 - s * 0.4;
         v.legL.rotation.x = s * 0.55; v.legR.rotation.x = -s * 0.55;
       }
+    } else if (e.kind === 'rival') {
+      const spd = Math.hypot(e.vx, e.vz);
+      const isW = e.stance === 'water';
+      const pulse = 1 + Math.sin(timeSec * 14) * 0.18;
+      v.waterFlame.scale.setScalar((isW ? 1.4 : 0.65) * pulse);
+      v.fireFlame.scale.setScalar((isW ? 0.65 : 1.4) * pulse);
+      if (e.ai === 'stance_swap') {
+        v.body.rotation.x = -0.15; v.armL.rotation.set(-1.3, 0, -0.5); v.armR.rotation.set(-1.3, 0, 0.5);
+      } else if (e.ai === 'telegraph') {
+        v.body.rotation.x = -0.22; v.armL.rotation.set(-2.2, 0, 0.4); v.armR.rotation.set(-2.2, 0, -0.4);
+      } else if (e.ai === 'active') {
+        v.body.rotation.x = 0.48; v.armL.rotation.set(0.9, 0, 0.2); v.armR.rotation.set(0.9, 0, -0.2);
+      } else {
+        const s = spd > 0.4 ? Math.sin(timeSec * 10) : 0;
+        v.body.rotation.x = 0.12; v.armL.rotation.set(-0.3 - s * 0.6, 0, 0.15); v.armR.rotation.set(-0.3 + s * 0.6, 0, -0.15);
+        v.legL.rotation.x = s * 0.7; v.legR.rotation.x = -s * 0.7;
+      }
+    } else if (e.kind === 'mech') {
+      const spd = Math.hypot(e.vx, e.vz);
+      v.coreMesh.visible = e.phase === 2 || e.ai === 'phase_roar';
+      if (v.coreMesh.visible) {
+        v.coreMesh.rotation.y = timeSec * 3.5;
+        v.coreMesh.scale.setScalar(1.05 + Math.sin(timeSec * 12) * 0.16);
+      }
+      if (e.ai === 'phase_roar') {
+        v.body.rotation.x = -0.35;
+        v.armL.rotation.set(-1.8, 0, 0.85); v.armR.rotation.set(-1.8, 0, -0.85);
+      } else if (e.ai === 'telegraph') {
+        v.body.rotation.x = -0.25;
+        v.armL.rotation.set(-2.5, 0, 0.2); v.armR.rotation.set(-2.5, 0, -0.2);
+      } else if (e.ai === 'active') {
+        v.body.rotation.x = 0.45;
+        v.armL.rotation.set(0.85, 0, 0.1); v.armR.rotation.set(0.85, 0, -0.1);
+      } else if (e.ai === 'recover') {
+        v.body.rotation.x = 0.55; v.armL.rotation.set(0.4, 0, 0.1); v.armR.rotation.set(0.4, 0, -0.1);
+      } else {
+        const s = spd > 0.2 ? Math.sin(timeSec * 4.5) : 0;
+        v.body.rotation.x = 0.16;
+        v.armL.rotation.set(s * 0.35, 0, 0.1); v.armR.rotation.set(-s * 0.35, 0, -0.1);
+        v.legL.rotation.x = s * 0.45; v.legR.rotation.x = -s * 0.45;
+      }
     } else {
       v.body.rotation.x = e.stagger > 0 ? Math.sin(e.stagger * 0.7) * 0.35 : (e.launchT > 0 ? -0.45 : 0);
       v.body.rotation.z = e.flash > 0 ? Math.sin(e.flash * 1.6) * 0.2 : 0;
@@ -297,6 +445,8 @@ const Models = (function () {
     if (id === 'mdl_dummy_heavy') return makeDummy(deps, true);
     if (id === 'mdl_rat') return makeRat(deps);
     if (id === 'mdl_soldier') return makeSoldier(deps);
+    if (id === 'mdl_rival') return makeRival(deps);
+    if (id === 'mdl_mech') return makeMech(deps);
     return makeDummy(deps, false);
   }
 
