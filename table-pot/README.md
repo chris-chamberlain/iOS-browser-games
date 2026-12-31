@@ -1,13 +1,19 @@
 # Table Pot
 
-A lightweight, offline-first game-night chip and pot tracker for four players (two adults and two kids), built for a shared iPhone or iPad around the table.
+A lightweight, offline-first **tabletop poker pot & chip tracker** designed to sit flat in the middle of the table for four players (including two kids) learning **5-Card Draw** together on a shared iPad or iPhone.
 
-## Features
+## Tabletop & Kid-Friendly Features
 
-- **4-Player Table Layout**: Editable names, kid-friendly avatars, distinct high-contrast player colors, and optional `Kid` badges.
-- **Visual Chip Stacks & Quick Tap Bets**: Big touch-friendly bet buttons (`+1`, `+5`, `+10`, `+25` or customizable presets including Small Stakes and Quarters), plus a visual chip dot meter so kids can see stacks at a glance.
-- **Zero-Math Helpers**: One-tap **Ante All**, **Match** (auto-matches the highest bet in the round), **All-In**, **Fold / Back In**, and **+ Refill** for quick bank top-ups when someone runs out.
-- **Award or Split Pot**: Tap one winner or multiple winners to split the pot evenly, with a clear option for what happens to any odd remainder chip.
-- **Flexible Currency Modes**: Toggle between **Play Chips (🪙)**, **Gold Stars (⭐)**, and **Dollars ($)** anytime.
-- **Mistake-Proof**: Multi-step **Undo**, **Return Pot to Players**, automatic `localStorage` persistence, **Scores & History** with net (+/-) tracking, and optional gentle sound effects.
-- **iOS Home Screen Ready**: Includes `manifest.webmanifest` and touch icons for standalone offline use via GitHub Pages.
+- **Middle-of-the-Table Perspectives**:
+  - **Across (`⇅`, default):** Top two seats rotate `180°` to face players across the table, bottom two seats stay upright, and the center pot & phase band sits right in the middle with a mirrored readout facing across the table.
+  - **4-Sides (`✥`):** Seats face North (`180°`), East (`-90°`), South (`0°`), and West (`+90°`) around a square or round table.
+  - **Flat (`▤`):** All four seats upright for single-operator dealer use.
+- **Step-by-Step 5-Card Draw Phases** (switchable to **Texas Hold'em** or **Free Play** in Setup):
+  1. **Ante** — One-tap `Collect Ante (+5) →` (or add individual bets as you go).
+  2. **Deal 5** — Highlights the rotating Dealer button (`D`) and reminds players to deal 5 secret cards clockwise.
+  3. **First Bet** — Clockwise `Your Turn` badge, `Check`, `Call +X`, quick chip bets, `All-In`, and `Fold` — while allowing the dealer to tap any seat freely.
+  4. **Draw / Swap** — Each player taps `Keep 5`, `Swap 1`, `Swap 2`, `Swap 3`, or `Swap 4 (Ace)` right on their card so the dealer can see across the table how many replacement cards each kid needs.
+  5. **Final Bet** — Second betting round with fresh `Check` / `Call` / `Raise` tracking.
+  6. **Showdown** — One-tap winner button on each active seat or **Award / Split Pot** for ties, automatically passing the Dealer button (`D`) clockwise for the next hand.
+- **Built-In Poker Hand Rankings (`🃏 Hands`)**: Visual #1 Royal Flush → #10 High Card cheat sheet with color-coded mini cards so kids can check what beats what.
+- **Flexible Currency & Safety Nets**: Switch between **Play Chips (🪙)**, **Gold Stars (⭐)**, and **Dollars ($)**; includes multi-step **Undo**, **+ Refill** top-ups, **Scores & Hand History**, confetti celebrations, synthesized Web Audio sounds, and offline `localStorage` persistence.
