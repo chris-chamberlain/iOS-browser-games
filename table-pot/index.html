@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Table Pot — Tabletop Poker &amp; Chip Tracker</title>
-  <meta name="description" content="Tabletop 4-player family poker pot and chip tracker that sits flat in the middle of the table, steps through 5-Card Draw phases, and keeps every player's pot total unmistakable.">
+  <title>Table Pot — Simple 5-Card Draw Pot Tracker</title>
+  <meta name="description" content="Lightweight tabletop pot and chip tracker for four players playing 5-Card Draw. Built to sit flat in the middle of the table so every player sees what they have in the pot.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icon-180.png">
   <link rel="apple-touch-icon" href="icon-180.png">
@@ -33,10 +33,8 @@
       --ink-light: #f6f3ea;
       --ink-light-dim: #c6d6cc;
       --danger: #b8322c;
-      --danger-bg: #fdebe9;
       --success: #1d7a47;
       --radius-lg: 16px;
-      --radius-md: 12px;
       --shadow-card: 0 8px 20px rgba(4, 18, 12, 0.34), 0 2px 5px rgba(4, 18, 12, 0.22);
       --shadow-pot: 0 12px 30px rgba(4, 18, 12, 0.44), inset 0 1px 0 rgba(255, 248, 224, 0.18);
       --font-display: "Fraunces", Georgia, "Times New Roman", serif;
@@ -93,12 +91,12 @@
       cursor: pointer;
     }
 
-    button:focus-visible, input:focus-visible, select:focus-visible, [role="button"]:focus-visible {
+    button:focus-visible, input:focus-visible, select:focus-visible {
       outline: 3px solid var(--brass-bright);
       outline-offset: 2px;
     }
 
-    /* Main Tabletop Board — always bounded to viewport width */
+    /* Main Tabletop Board */
     .table-board {
       width: 100%;
       max-width: 1080px;
@@ -109,12 +107,12 @@
       gap: 8px;
     }
 
-    .seat-slot, .center-table, .player-card, .dealer-dock, .phase-coach {
+    .seat-slot, .center-table, .player-card, .dealer-dock {
       min-width: 0;
       max-width: 100%;
     }
 
-    /* MODE 1: ACROSS (2 across from 2 on ALL screen widths including iPhone portrait!) */
+    /* MODE 1: ACROSS (2 across from 2 on all widths including iPhone portrait) */
     .table-board[data-layout="across"] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: auto minmax(0, 1fr) auto;
@@ -130,7 +128,7 @@
       transform: rotate(180deg);
     }
 
-    /* MODE 2: FLAT / UPRIGHT (All 4 cards upright, center band on top) */
+    /* MODE 2: FLAT (All 4 cards upright, center band on top) */
     .table-board[data-layout="upright"] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: auto auto auto;
@@ -207,10 +205,10 @@
       border-radius: var(--radius-lg);
       border: 2.5px solid var(--cream-border);
       box-shadow: var(--shadow-card);
-      padding: 8px 9px 7px;
+      padding: 9px 10px 8px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 7px;
       text-align: left;
       position: relative;
       transition: opacity 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
@@ -249,11 +247,10 @@
       box-shadow: 0 0 0 4px rgba(29, 122, 71, 0.45), var(--shadow-card);
     }
 
-    /* Seat Header */
     .seat-head {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
       min-width: 0;
     }
 
@@ -268,43 +265,12 @@
       background: var(--player-tint);
       border: 2px solid var(--player-color);
       flex-shrink: 0;
-      position: relative;
-    }
-
-    .dealer-puck {
-      position: absolute;
-      right: -5px;
-      bottom: -4px;
-      width: 17px;
-      height: 17px;
-      border-radius: 50%;
-      background: #ffffff;
-      color: #18231d;
-      border: 1.5px solid #18231d;
-      font-size: 0.6rem;
-      font-weight: 800;
-      display: grid;
-      place-items: center;
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
-    }
-
-    .seat-title-wrap {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-    }
-
-    .seat-name-row {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      min-width: 0;
     }
 
     .seat-name {
-      font-size: 0.88rem;
+      flex: 1;
+      min-width: 0;
+      font-size: 0.92rem;
       font-weight: 800;
       color: var(--ink-dark);
       white-space: nowrap;
@@ -312,50 +278,25 @@
       text-overflow: ellipsis;
     }
 
-    .kid-star {
+    .tag-folded {
       font-size: 0.62rem;
       font-weight: 800;
-      color: #6e4500;
-      background: #fff2cc;
-      border: 1px solid #d9a73b;
-      padding: 1px 4px;
+      padding: 2px 6px;
       border-radius: 999px;
-      line-height: 1.15;
+      background: #ded9cb;
+      color: #3f4742;
+      border: 1px solid #9ea5a0;
+      white-space: nowrap;
       flex-shrink: 0;
     }
 
-    .seat-status-row {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      min-height: 15px;
-    }
-
-    .tag-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 2px;
-      font-size: 0.62rem;
-      font-weight: 800;
-      padding: 1px 5px;
-      border-radius: 999px;
-      line-height: 1.2;
-      white-space: nowrap;
-    }
-
-    .tag-acting { background: #18231d; color: var(--brass-bright); }
-    .tag-checked { background: #e3f4ea; color: #125432; border: 1px solid #6ab98d; }
-    .tag-folded { background: #ded9cb; color: #3f4742; border: 1px solid #9ea5a0; }
-    .tag-swap { background: #e8eefc; color: #1a438a; border: 1px solid #7aa2eb; }
-    .tag-kid { background: #fff2cc; color: #6e4500; border: 1px solid #d9a73b; }
-
-    /* Hero IN POT Box — the unmistakable focal point of every seat */
+    /* Hero IN POT Box */
     .pot-hero-box {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      padding: 6px 9px;
+      padding: 7px 10px;
       border-radius: 12px;
       background: var(--cream-soft);
       border: 1.5px solid rgba(24, 35, 29, 0.14);
@@ -375,7 +316,7 @@
     }
 
     .pot-hero-label {
-      font-size: 0.6rem;
+      font-size: 0.62rem;
       font-weight: 800;
       letter-spacing: 0.08em;
       text-transform: uppercase;
@@ -389,7 +330,7 @@
 
     .pot-hero-value {
       font-family: var(--font-display);
-      font-size: clamp(1.35rem, 4.4vw, 1.85rem);
+      font-size: clamp(1.5rem, 5vw, 2rem);
       font-weight: 800;
       line-height: 1.05;
       font-variant-numeric: tabular-nums;
@@ -401,14 +342,6 @@
       color: #6b7670;
     }
 
-    .pot-hero-right {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-end;
-      gap: 2px;
-      flex-shrink: 0;
-    }
-
     .call-badge {
       font-size: 0.68rem;
       font-weight: 800;
@@ -418,79 +351,34 @@
       color: #8f2a0e;
       border: 1px solid #d97a54;
       white-space: nowrap;
+      flex-shrink: 0;
       font-variant-numeric: tabular-nums;
     }
 
-    .rd-badge {
-      font-size: 0.64rem;
-      font-weight: 700;
-      color: var(--ink-muted);
-      background: rgba(255, 255, 255, 0.72);
-      border: 1px solid rgba(24, 35, 29, 0.14);
-      padding: 1px 5px;
-      border-radius: 6px;
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .dash-muted {
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: #8a948e;
-    }
-
-    /* Seat Footer: Remaining Stack + Visual Dots + Wins */
+    /* Seat Footer: Remaining Stack & Wins */
     .seat-foot {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 6px;
-      font-size: 0.72rem;
+      font-size: 0.74rem;
       font-weight: 700;
       color: var(--ink-muted);
       font-variant-numeric: tabular-nums;
-      min-width: 0;
     }
 
     .seat-stack-text {
-      white-space: nowrap;
       color: var(--ink-dark);
       font-weight: 800;
+      white-space: nowrap;
     }
 
     .seat-stack-text.is-empty {
       color: var(--danger);
     }
 
-    .chip-dots {
-      display: flex;
-      align-items: center;
-      gap: 3px;
-      flex: 1;
-      justify-content: center;
-      min-width: 0;
-      overflow: hidden;
-    }
-
-    .chip-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--player-color);
-      border: 1px solid rgba(255, 255, 255, 0.85);
-      flex-shrink: 0;
-    }
-
-    .chip-dot.big {
-      width: 8px;
-      height: 8px;
-      background: #c68d21;
-      border-color: #fff6d9;
-    }
-
     .seat-wins {
       white-space: nowrap;
-      flex-shrink: 0;
     }
 
     /* Center Table Felt Band */
@@ -501,10 +389,10 @@
       border: 1.5px solid rgba(224, 179, 84, 0.5);
       border-radius: 20px;
       box-shadow: var(--shadow-pot);
-      padding: 8px 10px 9px;
+      padding: 9px 11px 10px;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
       position: relative;
     }
 
@@ -547,16 +435,12 @@
       text-overflow: ellipsis;
     }
 
-    /* Zero-Overflow Phase Stepper */
+    /* 6-Phase Stepper */
     .phase-stepper {
       display: grid;
       grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 4px;
       width: 100%;
-    }
-
-    .phase-stepper.single {
-      grid-template-columns: 1fr;
     }
 
     .phase-step {
@@ -567,7 +451,7 @@
       border: 1.5px solid rgba(250, 246, 236, 0.18);
       background: rgba(250, 246, 236, 0.06);
       color: var(--ink-light-dim);
-      font-size: 0.68rem;
+      font-size: 0.66rem;
       font-weight: 700;
       display: flex;
       flex-direction: column;
@@ -627,13 +511,7 @@
       color: #ffffff;
     }
 
-    /* Center Pot + Primary Phase CTA */
-    .center-main {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
+    /* Center Pot + Primary CTA Row */
     .pot-and-cta {
       display: flex;
       align-items: center;
@@ -650,8 +528,8 @@
     }
 
     .pot-chip-icon {
-      width: 40px;
-      height: 40px;
+      width: 42px;
+      height: 42px;
       border-radius: 12px;
       background: rgba(250, 246, 236, 0.08);
       border: 1.5px solid rgba(224, 179, 84, 0.38);
@@ -674,19 +552,16 @@
     }
 
     .pot-kicker {
-      font-size: 0.64rem;
+      font-size: 0.66rem;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--brass-bright);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
 
     .pot-amount {
       font-family: var(--font-display);
-      font-size: clamp(1.55rem, 5vw, 2.2rem);
+      font-size: clamp(1.65rem, 5.2vw, 2.3rem);
       font-weight: 800;
       line-height: 1;
       font-variant-numeric: tabular-nums;
@@ -698,7 +573,7 @@
 
     .pot-unit {
       font-family: var(--font-sans);
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       font-weight: 700;
       color: var(--ink-light-dim);
     }
@@ -718,8 +593,8 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      min-height: 42px;
-      padding: 8px 13px;
+      min-height: 44px;
+      padding: 8px 14px;
       border-radius: 12px;
       border: 1.5px solid #f7d98e;
       background: linear-gradient(180deg, var(--brass-bright), var(--brass));
@@ -746,55 +621,41 @@
       filter: grayscale(0.3);
     }
 
-    /* Compact Kid-Friendly Coach Line */
-    .phase-coach {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      background: rgba(250, 246, 236, 0.08);
-      border: 1px solid rgba(250, 246, 236, 0.16);
-      border-radius: 10px;
-      padding: 5px 9px;
-      min-width: 0;
+    .btn-primary[hidden] {
+      display: none;
     }
 
-    .to-call-pill {
-      font-size: 0.68rem;
-      font-weight: 800;
-      padding: 2px 7px;
-      border-radius: 999px;
-      background: rgba(244, 205, 115, 0.2);
-      color: var(--brass-bright);
-      border: 1px solid rgba(244, 205, 115, 0.42);
-      white-space: nowrap;
-      flex-shrink: 0;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .to-call-pill.is-ready {
-      background: rgba(47, 153, 93, 0.3);
-      color: #c8f5da;
-      border-color: rgba(114, 207, 152, 0.55);
-    }
-
-    .phase-coach-desc {
-      margin: 0;
-      font-size: 0.74rem;
-      line-height: 1.25;
-      color: var(--ink-light-dim);
-      font-weight: 600;
-      min-width: 0;
-    }
-
-    /* Upright Dealer Control Dock */
+    /* Contextual Phase Panel / Upright Dealer Dock */
     .dealer-dock {
-      background: rgba(250, 246, 236, 0.09);
-      border: 1.5px solid rgba(244, 205, 115, 0.38);
+      background: rgba(250, 246, 236, 0.08);
+      border: 1.5px solid rgba(244, 205, 115, 0.34);
       border-radius: 14px;
-      padding: 8px 9px;
+      padding: 10px 11px;
       display: flex;
       flex-direction: column;
-      gap: 7px;
+      gap: 8px;
+    }
+
+    .dealer-dock.is-calm {
+      border-color: rgba(250, 246, 236, 0.2);
+      padding: 11px 12px;
+    }
+
+    .calm-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .calm-text {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.35;
+      font-weight: 600;
+      color: var(--cream);
+      flex: 1 1 180px;
     }
 
     .dock-header {
@@ -810,7 +671,7 @@
       align-items: center;
       gap: 6px;
       min-width: 0;
-      font-size: 0.8rem;
+      font-size: 0.82rem;
       font-weight: 800;
       color: var(--cream);
     }
@@ -831,30 +692,24 @@
     }
 
     .dock-meta {
-      font-size: 0.7rem;
+      font-size: 0.72rem;
       font-weight: 600;
       color: var(--ink-light-dim);
       white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
 
-    .dock-header-btns {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-shrink: 0;
-    }
-
     .dock-tiny-btn {
-      min-height: 28px;
-      padding: 3px 8px;
+      min-height: 30px;
+      padding: 4px 10px;
       border-radius: 8px;
       border: 1px solid rgba(250, 246, 236, 0.3);
       background: rgba(9, 31, 21, 0.65);
       color: var(--cream);
-      font-size: 0.7rem;
+      font-size: 0.72rem;
       font-weight: 700;
       white-space: nowrap;
+      flex-shrink: 0;
     }
 
     .dock-tiny-btn.is-low {
@@ -874,12 +729,6 @@
       gap: 6px;
     }
 
-    .dock-swap-row {
-      display: grid;
-      grid-template-columns: repeat(5, minmax(0, 1fr));
-      gap: 5px;
-    }
-
     .dock-chip-btn {
       min-height: 44px;
       padding: 6px 4px;
@@ -887,7 +736,7 @@
       border: 2px solid var(--brass);
       background: var(--cream);
       color: var(--ink-dark);
-      font-size: 0.9rem;
+      font-size: 0.92rem;
       font-weight: 800;
       font-variant-numeric: tabular-nums;
       display: flex;
@@ -914,50 +763,22 @@
       cursor: not-allowed;
     }
 
-    .dock-swap-btn {
-      min-height: 42px;
-      padding: 4px 2px;
-      border-radius: 10px;
-      border: 1.5px solid rgba(250, 246, 236, 0.34);
-      background: rgba(250, 246, 236, 0.12);
-      color: var(--cream);
-      font-size: 0.74rem;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      line-height: 1.1;
-    }
-
-    .dock-swap-btn.is-selected {
-      background: var(--brass-bright);
-      border-color: #fff2c2;
-      color: var(--brass-ink);
-    }
-
-    .dock-swap-btn:disabled {
-      opacity: 0.36;
-      cursor: not-allowed;
-    }
-
     .dock-action-row {
       display: flex;
       align-items: center;
       gap: 6px;
-      flex-wrap: nowrap;
     }
 
     .dock-act-btn {
       flex: 1 1 0;
       min-width: 0;
-      min-height: 38px;
+      min-height: 40px;
       padding: 6px 8px;
       border-radius: 10px;
       border: 1.5px solid rgba(250, 246, 236, 0.32);
       background: rgba(250, 246, 236, 0.12);
       color: var(--cream);
-      font-size: 0.78rem;
+      font-size: 0.8rem;
       font-weight: 800;
       white-space: nowrap;
       overflow: hidden;
@@ -974,7 +795,7 @@
     }
 
     .dock-act-btn:disabled {
-      opacity: 0.38;
+      opacity: 0.42;
       cursor: not-allowed;
     }
 
@@ -985,15 +806,21 @@
       color: #104d2b;
     }
 
-    .dock-act-btn.is-next {
-      flex: 1.25 1 0;
-      background: rgba(244, 205, 115, 0.22);
+    .dock-act-btn.is-call:disabled {
+      background: rgba(250, 246, 236, 0.08);
+      border-color: rgba(250, 246, 236, 0.2);
+      color: var(--ink-light-dim);
+      opacity: 0.72;
+    }
+
+    .dock-act-btn.is-split {
+      background: rgba(244, 205, 115, 0.2);
       border-color: var(--brass-bright);
       color: var(--brass-bright);
     }
 
     .dock-act-btn.is-win {
-      flex: 1.5 1 0;
+      flex: 1.65 1 0;
       background: var(--success);
       border-color: #79d9a1;
       color: #ffffff;
@@ -1005,12 +832,9 @@
       color: var(--brass-bright);
     }
 
-    /* Compact Utility Toolbar */
+    /* 5-Button Utility Toolbar */
     .dealer-toolbar {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 4px;
       padding-top: 6px;
       border-top: 1px solid rgba(250, 246, 236, 0.13);
     }
@@ -1019,22 +843,24 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 4px;
+      gap: 6px;
       width: 100%;
+      min-width: 0;
     }
 
     .btn-ghost {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 4px;
-      min-height: 32px;
-      padding: 4px 8px;
+      gap: 5px;
+      min-width: 0;
+      min-height: 34px;
+      padding: 5px 10px;
       border-radius: 999px;
       border: 1px solid rgba(250, 246, 236, 0.28);
       background: rgba(9, 31, 21, 0.56);
       color: var(--cream);
-      font-size: 0.72rem;
+      font-size: 0.76rem;
       font-weight: 700;
       white-space: nowrap;
       transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
@@ -1050,20 +876,7 @@
       cursor: not-allowed;
     }
 
-    .btn-icon-only {
-      width: 32px;
-      height: 32px;
-      padding: 0;
-      flex-shrink: 0;
-    }
-
-    .btn-icon-only svg {
-      width: 15px;
-      height: 15px;
-      display: block;
-    }
-
-    /* Top Toast Region (keeps dealer dock & bottom seats unobstructed) */
+    /* Top Toast Region */
     .toast-region {
       position: fixed;
       left: 50%;
@@ -1104,8 +917,8 @@
       background: var(--cream);
       color: var(--ink-dark);
       padding: 0;
-      width: min(94vw, 560px);
-      max-height: min(88dvh, 780px);
+      width: min(94vw, 540px);
+      max-height: min(88dvh, 760px);
       box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
     }
 
@@ -1455,19 +1268,16 @@
       border: 0;
     }
 
-    /* Larger tablets & desktops: roomy spacing */
+    /* Larger tablets & desktops */
     @media (min-width: 740px) {
       .table-board { gap: 12px; }
-      .player-card { padding: 12px 14px 11px; gap: 8px; }
+      .player-card { padding: 12px 14px 11px; gap: 9px; }
       .avatar-chip { width: 38px; height: 38px; font-size: 1.35rem; }
-      .seat-name { font-size: 0.98rem; }
-      .center-table { padding: 12px 16px 12px; gap: 9px; }
+      .seat-name { font-size: 1rem; }
+      .center-table { padding: 12px 16px 12px; gap: 10px; }
       .phase-step { flex-direction: row; gap: 5px; font-size: 0.75rem; min-height: 36px; padding: 5px 6px; }
-      .phase-coach-desc { white-space: normal; }
       .dock-chip-btn { min-height: 46px; font-size: 0.96rem; }
-      .btn-ghost { font-size: 0.78rem; padding: 5px 11px; min-height: 34px; }
-      .btn-icon-only { width: 34px; height: 34px; padding: 0; }
-      .toolbar-buttons { justify-content: flex-end; gap: 7px; }
+      .toolbar-buttons { justify-content: flex-end; gap: 8px; }
     }
 
     /* Narrow phones (< 740px): 4-sides gracefully falls back to 2-across-2 */
@@ -1506,10 +1316,6 @@
       .table-board[data-layout="sides"] .seat-slot[data-seat="1"] {
         min-height: 0;
       }
-
-      .seat-slot[data-seat] .chip-dot:nth-child(n+7) {
-        display: none;
-      }
     }
 
     @media (max-width: 480px) {
@@ -1520,26 +1326,13 @@
         display: none;
       }
       .toolbar-buttons {
-        gap: 3px;
-        min-width: 0;
+        gap: 4px;
       }
       .btn-ghost {
-        min-width: 0;
-        min-height: 30px;
-        padding: 4px 5px;
-        gap: 2px;
-        font-size: 0.63rem;
-        flex: 0 1 auto;
-      }
-      .btn-icon-only {
-        width: 28px;
-        height: 28px;
-        flex: 0 0 28px;
-        padding: 0;
-      }
-      .btn-icon-only svg {
-        width: 14px;
-        height: 14px;
+        padding: 4px 7px;
+        gap: 3px;
+        font-size: 0.7rem;
+        min-height: 32px;
       }
       .phase-step {
         font-size: 0.64rem;
@@ -1556,9 +1349,6 @@
     @media (forced-colors: active) {
       .player-card, .center-table, dialog, .dock-chip-btn, .btn-primary, .btn-ghost, .phase-step {
         border: 2px solid ButtonText;
-      }
-      .chip-dot {
-        border: 2px solid CanvasText;
       }
     }
   </style>
@@ -1581,43 +1371,36 @@
         <div class="mirror-phase" id="mirrorPhaseTitle">1. Ante Up</div>
       </div>
 
-      <!-- Zero-Overflow 6-Phase Stepper -->
+      <!-- 6-Phase 5-Card Draw Stepper -->
       <div class="phase-stepper" id="phaseStepper" role="tablist" aria-label="Hand phases"></div>
 
-      <!-- Pot Readout + Primary Dealer Advance CTA -->
-      <div class="center-main">
-        <div class="pot-and-cta">
-          <div class="pot-cluster">
-            <div class="pot-chip-icon" aria-hidden="true">
-              <svg viewBox="0 0 32 32" fill="none">
-                <circle cx="16" cy="16" r="14" fill="#e0b354" stroke="#f7df9d" stroke-width="2"/>
-                <circle cx="16" cy="16" r="14" stroke="#271a04" stroke-width="2" stroke-dasharray="3.5 3.5" opacity="0.5"/>
-                <circle cx="16" cy="16" r="8.5" fill="#b8322c" stroke="#faf6ec" stroke-width="1.6"/>
-                <path d="M16 10.6l1.55 3.14 3.46.5-2.5 2.44.59 3.45L16 18.5l-3.1 1.63.59-3.45-2.5-2.44 3.46-.5L16 10.6z" fill="#f4cd73"/>
-              </svg>
-            </div>
-            <div class="pot-numbers">
-              <span class="pot-kicker" id="roundLabel">Hand 1 · D: Player 1</span>
-              <div class="pot-amount" id="potAmount">
-                <span id="potValueText">0</span>
-                <span class="pot-unit" id="potUnitText">chips</span>
-              </div>
+      <!-- Pot Total + Primary Advance Button -->
+      <div class="pot-and-cta">
+        <div class="pot-cluster">
+          <div class="pot-chip-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <circle cx="16" cy="16" r="14" fill="#e0b354" stroke="#f7df9d" stroke-width="2"/>
+              <circle cx="16" cy="16" r="14" stroke="#271a04" stroke-width="2" stroke-dasharray="3.5 3.5" opacity="0.5"/>
+              <circle cx="16" cy="16" r="8.5" fill="#b8322c" stroke="#faf6ec" stroke-width="1.6"/>
+              <path d="M16 10.6l1.55 3.14 3.46.5-2.5 2.44.59 3.45L16 18.5l-3.1 1.63.59-3.45-2.5-2.44 3.46-.5L16 10.6z" fill="#f4cd73"/>
+            </svg>
+          </div>
+          <div class="pot-numbers">
+            <span class="pot-kicker" id="roundLabel">Hand 1</span>
+            <div class="pot-amount" id="potAmount">
+              <span id="potValueText">0</span>
+              <span class="pot-unit" id="potUnitText">chips</span>
             </div>
           </div>
-
-          <button type="button" class="btn-primary" id="btnPhaseAction">Collect Ante (+5) →</button>
         </div>
 
-        <div class="phase-coach">
-          <span class="to-call-pill" id="toCallPill">Ante: 5</span>
-          <p class="phase-coach-desc" id="coachDesc">Everyone puts a small ante in the pot before cards are dealt.</p>
-        </div>
+        <button type="button" class="btn-primary" id="btnPhaseAction">Collect Ante (+5) →</button>
       </div>
 
-      <!-- Upright Dealer Control Dock -->
-      <div class="dealer-dock" id="dealerDock" aria-label="Dealer entry dock"></div>
+      <!-- Contextual Phase Panel / Upright Dealer Control Dock -->
+      <div class="dealer-dock" id="dealerDock" aria-label="Dealer controls"></div>
 
-      <!-- Compact Utility Toolbar -->
+      <!-- 5-Button Utility Toolbar -->
       <div class="dealer-toolbar">
         <nav class="toolbar-buttons" aria-label="Dealer tools">
           <button type="button" class="btn-ghost" id="btnUndo" disabled aria-label="Undo last action">
@@ -1634,9 +1417,6 @@
           </button>
           <button type="button" class="btn-ghost" id="btnSettings">
             <span aria-hidden="true">⚙</span><span>Setup</span>
-          </button>
-          <button type="button" class="btn-ghost btn-icon-only" id="btnSound" aria-pressed="true" aria-label="Toggle sound effects" title="Sound effects">
-            <span aria-hidden="true" id="soundIcon"></span>
           </button>
         </nav>
       </div>
@@ -1733,26 +1513,17 @@
         <h2>Game &amp; Table</h2>
         <div class="field-grid">
           <div class="field">
-            <label for="gameModeSelect">Game Phases</label>
-            <select id="gameModeSelect">
-              <option value="draw5">5-Card Draw (6 Phases)</option>
-              <option value="holdem">Texas Hold'em (6 Phases)</option>
-              <option value="free">Free Play (Open Pot)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="layoutSelect">Table Seating View</label>
+            <label for="layoutSelect">Table View</label>
             <select id="layoutSelect">
               <option value="across">2 Across 2 (Top 180°)</option>
               <option value="sides">4 Sides (N / E / S / W)</option>
-              <option value="upright">All Upright (Dealer View)</option>
+              <option value="upright">All Upright (Flat)</option>
             </select>
           </div>
           <div class="field">
             <label for="currencySelect">Display Mode</label>
             <select id="currencySelect">
               <option value="chips">Play Chips (🪙)</option>
-              <option value="stars">Gold Stars (⭐)</option>
               <option value="dollars">Dollars ($)</option>
             </select>
           </div>
@@ -1773,20 +1544,23 @@
             <label for="anteInput">Default Ante</label>
             <input id="anteInput" type="number" min="0.25" max="1000" step="any" required>
           </div>
+          <div class="field" style="justify-content:end;">
+            <label class="checkbox-row" style="min-height:40px;">
+              <input type="checkbox" id="soundCheck">
+              <span>Sound effects</span>
+            </label>
+          </div>
         </div>
       </div>
 
       <div class="form-section">
-        <h2>Seats Around the Table (Clockwise)</h2>
+        <h2>Seats Around the Table</h2>
         <div id="playerEditors" style="display:flex;flex-direction:column;gap:8px;"></div>
       </div>
 
       <div class="form-section" style="padding-top:6px;border-top:1.5px solid var(--cream-soft);">
-        <h2>Dealer Utilities</h2>
+        <h2>Utilities</h2>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="dialog-btn-cancel" id="btnNextDealer" style="font-size:0.84rem;">
-            Pass Dealer Button (D)
-          </button>
           <button type="button" class="dialog-btn-cancel" id="btnReturnPot" style="font-size:0.84rem;">
             Return Pot to Players
           </button>
@@ -1819,7 +1593,7 @@
     </div>
   </dialog>
 
-  <!-- Quick Refill / Top-Up Dialog -->
+  <!-- Quick Refill Dialog -->
   <dialog id="refillDialog" closedby="any" aria-labelledby="refillTitle">
     <div class="dialog-header">
       <h1 id="refillTitle">Refill Chips</h1>
@@ -1871,102 +1645,32 @@
         quarters: { label: 'Quarters',     chips: [25, 50, 100, 200],     defaultAnte: 25,  defaultStart: 1000, step: 25 }
       };
 
-      const CURRENCY_META = {
-        chips:   { icon: '🪙', singular: 'chip', plural: 'chips' },
-        stars:   { icon: '⭐', singular: 'star', plural: 'stars' },
-        dollars: { icon: '💵', singular: '',     plural: '' }
-      };
-
-      const GAME_MODES = {
-        draw5: {
-          name: '5-Card Draw',
-          phases: [
-            {
-              id: 'ante',
-              short: 'Ante',
-              title: '1. Ante Up',
-              kind: 'ante',
-              tip: 'Everyone puts a small ante in the pot before cards are dealt.',
-              cta: (s) => `Collect Ante (+${formatAmount(s.settings.ante, { compact: true })}) →`
-            },
-            {
-              id: 'deal',
-              short: 'Deal',
-              title: '2. Deal 5 Cards',
-              kind: 'deal',
-              tip: 'Deal 5 secret cards clockwise starting left of Dealer (D).',
-              cta: () => 'Cards Dealt →'
-            },
-            {
-              id: 'bet1',
-              short: 'Bet 1',
-              title: '3. First Bet',
-              kind: 'bet',
-              tip: 'Start left of Dealer: Check, Call, Raise, or Fold.',
-              cta: () => 'Next: Draw →'
-            },
-            {
-              id: 'draw',
-              short: 'Draw',
-              title: '4. Draw / Swap',
-              kind: 'draw',
-              tip: 'Record how many cards each player trades (0 = Keep 5, up to 4 with Ace).',
-              cta: () => 'Final Bet →'
-            },
-            {
-              id: 'bet2',
-              short: 'Bet 2',
-              title: '5. Final Bet',
-              kind: 'bet',
-              tip: 'Last round of betting! Check, Call, Raise, or Fold.',
-              cta: () => 'Showdown 🏆'
-            },
-            {
-              id: 'showdown',
-              short: 'Show',
-              title: '6. Showdown!',
-              kind: 'showdown',
-              tip: 'Flip cards! Best 5-card poker hand wins the pot.',
-              cta: () => 'Award / Split 🏆'
-            }
-          ]
-        },
-        holdem: {
-          name: "Texas Hold'em",
-          phases: [
-            { id: 'ante', short: 'Ante', title: '1. Ante / Blinds', kind: 'ante', tip: 'Put in starting chips before dealing 2 secret cards.', cta: (s) => `Collect Ante (+${formatAmount(s.settings.ante, { compact: true })}) →` },
-            { id: 'preflop', short: 'Pre', title: '2. Pre-Flop Bet', kind: 'bet', tip: 'Deal 2 secret cards each. Check, Call, Raise, or Fold.', cta: () => 'Flop (3) →' },
-            { id: 'flop', short: 'Flop', title: '3. The Flop', kind: 'bet', tip: 'Flip 3 shared cards in the middle, then bet.', cta: () => 'Turn (4th) →' },
-            { id: 'turn', short: 'Turn', title: '4. The Turn', kind: 'bet', tip: 'Flip the 4th shared card, then bet or check.', cta: () => 'River (5th) →' },
-            { id: 'river', short: 'River', title: '5. The River', kind: 'bet', tip: 'Flip the 5th shared card! Final betting round.', cta: () => 'Showdown 🏆' },
-            { id: 'showdown', short: 'Show', title: '6. Showdown!', kind: 'showdown', tip: 'Best 5-card hand from your 2 + 5 shared cards wins!', cta: () => 'Award / Split 🏆' }
-          ]
-        },
-        free: {
-          name: 'Free Play',
-          phases: [
-            { id: 'open', short: 'Open Pot', title: 'Open Betting', kind: 'bet', tip: 'Tap any seat to select, then add chips from the dealer dock.', cta: () => 'Award / Split 🏆' }
-          ]
-        }
-      };
+      // Fixed 6-phase 5-Card Draw flow (Draw is a simple reminder step, no swap tracking)
+      const PHASES = [
+        { id: 'ante',     short: 'Ante',  title: '1. Ante Up',   kind: 'ante',     cta: (s) => `Collect Ante (+${formatAmount(s.settings.ante, { compact: true })}) →` },
+        { id: 'deal',     short: 'Deal',  title: '2. Deal 5',    kind: 'deal',     cta: () => 'Start First Bet →' },
+        { id: 'bet1',     short: 'Bet 1', title: '3. First Bet', kind: 'bet',      cta: () => 'Next: Draw →' },
+        { id: 'draw',     short: 'Draw',  title: '4. Draw',      kind: 'draw',     cta: () => 'Start Final Bet →' },
+        { id: 'bet2',     short: 'Bet 2', title: '5. Final Bet', kind: 'bet',      cta: () => 'Showdown 🏆' },
+        { id: 'showdown', short: 'Show',  title: '6. Showdown',  kind: 'showdown', cta: () => 'Start Next Hand →' }
+      ];
 
       const HAND_RANKINGS = [
-        { rank: 1, name: 'Royal Flush', desc: '10, J, Q, K, A all in the same suit — unbeatable!', cards: [['10','♠'], ['J','♠'], ['Q','♠'], ['K','♠'], ['A','♠']] },
-        { rank: 2, name: 'Straight Flush', desc: '5 cards in a row, all the same suit.', cards: [['5','♥',1], ['6','♥',1], ['7','♥',1], ['8','♥',1], ['9','♥',1]] },
-        { rank: 3, name: 'Four of a Kind', desc: '4 cards of the same number or face.', cards: [['K','♠'], ['K','♥',1], ['K','♦',1], ['K','♣'], ['4','♠']] },
-        { rank: 4, name: 'Full House', desc: '3 of a kind PLUS a pair!', cards: [['9','♣'], ['9','♦',1], ['9','♠'], ['Q','♥',1], ['Q','♣']] },
-        { rank: 5, name: 'Flush', desc: 'Any 5 cards all of the same suit.', cards: [['2','♦',1], ['5','♦',1], ['8','♦',1], ['J','♦',1], ['A','♦',1]] },
-        { rank: 6, name: 'Straight', desc: '5 cards in counting order (any suits).', cards: [['4','♠'], ['5','♥',1], ['6','♣'], ['7','♦',1], ['8','♠']] },
-        { rank: 7, name: 'Three of a Kind', desc: '3 cards of the same number or face.', cards: [['7','♠'], ['7','♥',1], ['7','♦',1], ['J','♣'], ['3','♠']] },
-        { rank: 8, name: 'Two Pair', desc: '2 different pairs in your 5 cards.', cards: [['10','♠'], ['10','♥',1], ['4','♣'], ['4','♦',1], ['A','♠']] },
-        { rank: 9, name: 'One Pair', desc: '2 cards of the same number or face.', cards: [['J','♠'], ['J','♥',1], ['9','♣'], ['5','♦',1], ['2','♠']] },
-        { rank: 10, name: 'High Card', desc: 'No match — highest single card wins (Ace is highest).', cards: [['A','♥',1], ['Q','♠'], ['8','♣'], ['6','♦',1], ['3','♠']] }
+        { rank: 1,  name: 'Royal Flush',     desc: '10, J, Q, K, A all in the same suit — unbeatable!', cards: [['10','♠'], ['J','♠'], ['Q','♠'], ['K','♠'], ['A','♠']] },
+        { rank: 2,  name: 'Straight Flush',  desc: '5 cards in a row, all the same suit.',              cards: [['5','♥',1], ['6','♥',1], ['7','♥',1], ['8','♥',1], ['9','♥',1]] },
+        { rank: 3,  name: 'Four of a Kind',  desc: '4 cards of the same number or face.',               cards: [['K','♠'], ['K','♥',1], ['K','♦',1], ['K','♣'], ['4','♠']] },
+        { rank: 4,  name: 'Full House',      desc: '3 of a kind PLUS a pair!',                          cards: [['9','♣'], ['9','♦',1], ['9','♠'], ['Q','♥',1], ['Q','♣']] },
+        { rank: 5,  name: 'Flush',           desc: 'Any 5 cards all of the same suit.',                 cards: [['2','♦',1], ['5','♦',1], ['8','♦',1], ['J','♦',1], ['A','♦',1]] },
+        { rank: 6,  name: 'Straight',        desc: '5 cards in counting order (any suits).',            cards: [['4','♠'], ['5','♥',1], ['6','♣'], ['7','♦',1], ['8','♠']] },
+        { rank: 7,  name: 'Three of a Kind', desc: '3 cards of the same number or face.',               cards: [['7','♠'], ['7','♥',1], ['7','♦',1], ['J','♣'], ['3','♠']] },
+        { rank: 8,  name: 'Two Pair',        desc: '2 different pairs in your 5 cards.',                cards: [['10','♠'], ['10','♥',1], ['4','♣'], ['4','♦',1], ['A','♠']] },
+        { rank: 9,  name: 'One Pair',        desc: '2 cards of the same number or face.',               cards: [['J','♠'], ['J','♥',1], ['9','♣'], ['5','♦',1], ['2','♠']] },
+        { rank: 10, name: 'High Card',       desc: 'No match — highest single card wins (Ace is highest).', cards: [['A','♥',1], ['Q','♠'], ['8','♣'], ['6','♦',1], ['3','♠']] }
       ];
 
       function createDefaultState() {
         return {
           settings: {
-            gameMode: 'draw5',
             layout: 'across',
             currency: 'chips',
             stakes: 'classic',
@@ -1976,21 +1680,19 @@
           },
           round: 1,
           phaseIndex: 0,
-          dealerIndex: 3, // Seat 3 (Bottom-Left) starts as Dealer
-          turnIndex: 0,   // Left of Dealer (Seat 0) acts first
           pot: 0,
           players: [
-            { id: 'p0', name: 'Kid 1',    avatar: '🦖', color: 'crimson', isKid: true,  stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, acted: false, swapCount: null, folded: false, wins: 0 },
-            { id: 'p1', name: 'Kid 2',    avatar: '🦊', color: 'amber',   isKid: true,  stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, acted: false, swapCount: null, folded: false, wins: 0 },
-            { id: 'p2', name: 'Player 2', avatar: '🦉', color: 'emerald', isKid: false, stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, acted: false, swapCount: null, folded: false, wins: 0 },
-            { id: 'p3', name: 'Player 1', avatar: '👑', color: 'cobalt',  isKid: false, stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, acted: false, swapCount: null, folded: false, wins: 0 }
+            { id: 'p0', name: 'Kid 1',    avatar: '🦖', color: 'crimson', stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, folded: false, wins: 0 },
+            { id: 'p1', name: 'Kid 2',    avatar: '🦊', color: 'amber',   stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, folded: false, wins: 0 },
+            { id: 'p2', name: 'Player 2', avatar: '🦉', color: 'emerald', stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, folded: false, wins: 0 },
+            { id: 'p3', name: 'Player 1', avatar: '👑', color: 'cobalt',  stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, folded: false, wins: 0 }
           ],
           history: []
         };
       }
 
       let state = loadState();
-      let selectedSeat = state.turnIndex;
+      let selectedSeat = 0;
       let undoStack = [];
       let selectedWinners = new Set();
       let toastTimer = null;
@@ -2004,19 +1706,14 @@
       const potUnitText = $('potUnitText');
       const potAmountEl = $('potAmount');
       const roundLabel = $('roundLabel');
-      const coachDesc = $('coachDesc');
-      const toCallPill = $('toCallPill');
       const btnPhaseAction = $('btnPhaseAction');
       const dealerDock = $('dealerDock');
       const mirrorPotVal = $('mirrorPotVal');
       const mirrorToCall = $('mirrorToCall');
       const mirrorPhaseTitle = $('mirrorPhaseTitle');
       const btnUndo = $('btnUndo');
-      const btnLayout = $('btnLayout');
       const layoutIcon = $('layoutIcon');
       const layoutLabel = $('layoutLabel');
-      const btnSound = $('btnSound');
-      const soundIcon = $('soundIcon');
       const toastEl = $('toastEl');
       const liveAnnouncer = $('liveAnnouncer');
 
@@ -2036,28 +1733,32 @@
             return createDefaultState();
           }
           const def = createDefaultState();
-          const settings = { ...def.settings, ...(parsed.settings || {}) };
-          if (!GAME_MODES[settings.gameMode]) settings.gameMode = 'draw5';
-          const phases = GAME_MODES[settings.gameMode].phases;
-          const phaseIndex = Math.max(0, Math.min(phases.length - 1, Number(parsed.phaseIndex) || 0));
+          const rawSettings = parsed.settings || {};
+          const layout = LAYOUT_CYCLE.some((l) => l.id === rawSettings.layout) ? rawSettings.layout : 'across';
+          const currency = rawSettings.currency === 'dollars' ? 'dollars' : 'chips';
+          const stakes = STAKES_PRESETS[rawSettings.stakes] ? rawSettings.stakes : 'classic';
           return {
-            settings,
+            settings: {
+              layout,
+              currency,
+              stakes,
+              startingStack: Math.max(100, Math.round(Number(rawSettings.startingStack) || def.settings.startingStack)),
+              ante: Math.max(25, Math.round(Number(rawSettings.ante) || def.settings.ante)),
+              sound: rawSettings.sound !== false
+            },
             round: typeof parsed.round === 'number' && parsed.round >= 1 ? parsed.round : 1,
-            phaseIndex,
-            dealerIndex: ((Number(parsed.dealerIndex) || 0) % 4 + 4) % 4,
-            turnIndex: ((Number(parsed.turnIndex) || 0) % 4 + 4) % 4,
+            phaseIndex: Math.max(0, Math.min(PHASES.length - 1, Number(parsed.phaseIndex) || 0)),
             pot: Math.max(0, Math.round(Number(parsed.pot) || 0)),
             players: parsed.players.map((p, idx) => ({
-              ...def.players[idx],
-              ...p,
+              id: typeof p.id === 'string' ? p.id : def.players[idx].id,
+              name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : def.players[idx].name,
+              avatar: AVATARS.includes(p.avatar) ? p.avatar : def.players[idx].avatar,
+              color: COLOR_THEMES.some((c) => c.id === p.color) ? p.color : def.players[idx].color,
               stack: Math.max(0, Math.round(Number(p.stack) || 0)),
               buyIn: Math.max(0, Math.round(Number(p.buyIn) || 0)),
               handBet: Math.max(0, Math.round(Number(p.handBet) || 0)),
               phaseBet: Math.max(0, Math.round(Number(p.phaseBet) || 0)),
-              acted: Boolean(p.acted),
-              swapCount: typeof p.swapCount === 'number' ? p.swapCount : null,
               folded: Boolean(p.folded),
-              isKid: Boolean(p.isKid),
               wins: Math.max(0, Math.round(Number(p.wins) || 0))
             })),
             history: Array.isArray(parsed.history) ? parsed.history.slice(0, 60) : []
@@ -2071,7 +1772,7 @@
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         } catch {
-          // Ignore private mode quota errors
+          // Ignore storage quota errors in private mode
         }
       }
 
@@ -2080,13 +1781,8 @@
         if (undoStack.length > MAX_UNDO) undoStack.shift();
       }
 
-      function getPhases() {
-        return (GAME_MODES[state.settings.gameMode] || GAME_MODES.draw5).phases;
-      }
-
       function getCurrentPhase() {
-        const phases = getPhases();
-        return phases[Math.min(state.phaseIndex, phases.length - 1)];
+        return PHASES[Math.min(state.phaseIndex, PHASES.length - 1)];
       }
 
       function hasAnyFractional() {
@@ -2108,11 +1804,9 @@
       }
 
       function formatWithUnit(units100) {
-        const mode = state.settings.currency;
         const base = formatAmount(units100);
-        if (mode === 'dollars') return base;
-        const meta = CURRENCY_META[mode];
-        return `${base} ${units100 === 100 ? meta.singular : meta.plural}`;
+        if (state.settings.currency === 'dollars') return base;
+        return `${base} ${units100 === 100 ? 'chip' : 'chips'}`;
       }
 
       function getColorTheme(colorId) {
@@ -2131,29 +1825,15 @@
         return state.players.filter((p) => !p.folded);
       }
 
-      function findNextSeat(startIndex, { allowZeroStack = false } = {}) {
+      function findNextActiveSeat(startIndex) {
         for (let offset = 1; offset <= 4; offset++) {
           const idx = (startIndex + offset) % 4;
           const p = state.players[idx];
-          if (!p.folded && (allowZeroStack || p.stack > 0)) return idx;
+          if (!p.folded && p.stack > 0) return idx;
         }
         return startIndex;
       }
 
-      function isBettingRoundComplete() {
-        const active = getActivePlayers();
-        if (active.length <= 1) return true;
-        const highest = getHighestPhaseBet();
-        return active.every((p) => p.stack === 0 || (p.acted && p.phaseBet === highest));
-      }
-
-      function isDrawRoundComplete() {
-        const active = getActivePlayers();
-        if (active.length <= 1) return true;
-        return active.every((p) => p.swapCount !== null);
-      }
-
-      // Synthesized Web Audio
       function playTone(type) {
         if (!state.settings.sound) return;
         try {
@@ -2174,17 +1854,6 @@
             osc.connect(gain).connect(audioCtx.destination);
             osc.start(now);
             osc.stop(now + 0.09);
-          } else if (type === 'check') {
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(340, now);
-            osc.frequency.exponentialRampToValueAtTime(220, now + 0.05);
-            gain.gain.setValueAtTime(0.09, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-            osc.connect(gain).connect(audioCtx.destination);
-            osc.start(now);
-            osc.stop(now + 0.07);
           } else if (type === 'phase') {
             [520, 680].forEach((freq, i) => {
               const osc = audioCtx.createOscillator();
@@ -2291,35 +1960,25 @@
         potAmountEl.classList.add('pop');
       }
 
-      // Phase Transitions
-      function goToPhase(nextIndex, { silent = false } = {}) {
-        const phases = getPhases();
-        const clamped = Math.max(0, Math.min(phases.length - 1, nextIndex));
-        const nextPhase = phases[clamped];
+      // Phase Navigation
+      function goToPhase(nextIndex) {
+        const clamped = Math.max(0, Math.min(PHASES.length - 1, nextIndex));
+        const nextPhase = PHASES[clamped];
 
-        if (!silent) pushUndo(`Move to ${nextPhase.title}`);
+        pushUndo(`Move to ${nextPhase.title}`);
         state.phaseIndex = clamped;
 
         if (nextPhase.kind === 'bet') {
-          for (const p of state.players) {
-            p.phaseBet = 0;
-            p.acted = false;
-          }
-          state.turnIndex = findNextSeat(state.dealerIndex);
-        } else if (nextPhase.kind === 'draw') {
-          for (const p of state.players) p.swapCount = null;
-          state.turnIndex = findNextSeat(state.dealerIndex, { allowZeroStack: true });
-        } else {
-          state.turnIndex = findNextSeat(state.dealerIndex, { allowZeroStack: true });
+          for (const p of state.players) p.phaseBet = 0;
         }
-        selectedSeat = state.turnIndex;
+        if (state.players[selectedSeat].folded) {
+          selectedSeat = findNextActiveSeat(selectedSeat);
+        }
 
         saveState();
-        if (!silent) {
-          playTone('phase');
-          showToast(nextPhase.title);
-        }
+        playTone('phase');
         render();
+        showToast(nextPhase.title);
       }
 
       function handleMainPhaseAction() {
@@ -2347,30 +2006,26 @@
             state.pot += put;
             collected += put;
           }
-          const phases = getPhases();
-          state.phaseIndex = Math.min(1, phases.length - 1);
-          for (const p of state.players) {
-            p.phaseBet = 0;
-            p.acted = false;
-            p.swapCount = null;
-          }
-          state.turnIndex = findNextSeat(state.dealerIndex);
-          selectedSeat = state.turnIndex;
+          state.phaseIndex = 1; // Advance to Deal
+          for (const p of state.players) p.phaseBet = 0;
           saveState();
           playTone('phase');
           render();
           pulsePot();
-          showToast(`Ante ${formatWithUnit(collected)} in — ${getCurrentPhase().short}!`);
+          showToast(`Ante ${formatWithUnit(collected)} in — deal 5 cards!`);
           return;
         }
 
-        if (phase.kind === 'showdown' || state.phaseIndex === getPhases().length - 1) {
-          if (state.pot > 0) {
-            openAwardDialog();
-          } else {
+        if (phase.kind === 'showdown') {
+          if (state.pot === 0) {
             pushUndo('Start next hand');
             startNextHand(0);
+            saveState();
+            playTone('phase');
+            render();
             showToast(`Hand ${state.round} started!`);
+          } else {
+            openAwardDialog();
           }
           return;
         }
@@ -2378,8 +2033,8 @@
         goToPhase(state.phaseIndex + 1);
       }
 
-      // Dealer Actions for the Selected Seat
-      function placeBet(seatIdx, amount, { advance = false } = {}) {
+      // Dealer Betting Actions
+      function placeBet(seatIdx, amount) {
         const player = state.players[seatIdx];
         if (!player || player.folded) return;
         const actual = Math.min(amount, player.stack);
@@ -2387,50 +2042,15 @@
           showToast(`${player.name} is out of chips — tap Refill!`);
           return;
         }
-        const prevHigh = getHighestPhaseBet();
         pushUndo(`${player.name} +${formatWithUnit(actual)}`);
         player.stack -= actual;
         player.handBet += actual;
         player.phaseBet += actual;
-        player.acted = true;
         state.pot += actual;
-
-        if (player.phaseBet > prevHigh) {
-          for (const p of state.players) {
-            if (p.id !== player.id && !p.folded && p.stack > 0) p.acted = false;
-          }
-        }
-        if (advance) {
-          const next = findNextSeat(seatIdx);
-          state.turnIndex = next;
-          selectedSeat = next;
-        }
         saveState();
         playTone('chip');
         render();
         pulsePot();
-      }
-
-      function advanceSelection() {
-        const phase = getCurrentPhase();
-        const next = findNextSeat(selectedSeat, { allowZeroStack: phase.kind === 'draw' || phase.kind === 'ante' });
-        state.turnIndex = next;
-        selectedSeat = next;
-        render();
-      }
-
-      function checkTurn(seatIdx) {
-        const player = state.players[seatIdx];
-        if (!player || player.folded || getHighestPhaseBet() > player.phaseBet) return;
-        pushUndo(`${player.name} checked`);
-        player.acted = true;
-        const next = findNextSeat(seatIdx);
-        state.turnIndex = next;
-        selectedSeat = next;
-        saveState();
-        playTone('check');
-        render();
-        showToast(`${player.name} checked`);
       }
 
       function callBet(seatIdx) {
@@ -2445,11 +2065,8 @@
         player.stack -= actual;
         player.handBet += actual;
         player.phaseBet += actual;
-        player.acted = true;
         state.pot += actual;
-        const next = findNextSeat(seatIdx);
-        state.turnIndex = next;
-        selectedSeat = next;
+        selectedSeat = findNextActiveSeat(seatIdx);
         saveState();
         playTone('chip');
         render();
@@ -2461,40 +2078,17 @@
         const player = state.players[seatIdx];
         if (!player || player.folded || player.stack <= 0) return;
         const amount = player.stack;
-        const prevHigh = getHighestPhaseBet();
         pushUndo(`${player.name} All-In`);
         player.stack = 0;
         player.handBet += amount;
         player.phaseBet += amount;
-        player.acted = true;
         state.pot += amount;
-        if (player.phaseBet > prevHigh) {
-          for (const p of state.players) {
-            if (p.id !== player.id && !p.folded && p.stack > 0) p.acted = false;
-          }
-        }
-        const next = findNextSeat(seatIdx);
-        state.turnIndex = next;
-        selectedSeat = next;
+        selectedSeat = findNextActiveSeat(seatIdx);
         saveState();
         playTone('phase');
         render();
         pulsePot();
         showToast(`${player.name} is ALL-IN! (${formatWithUnit(amount)})`);
-      }
-
-      function setSwapCount(seatIdx, count) {
-        const player = state.players[seatIdx];
-        if (!player || player.folded) return;
-        pushUndo(`${player.name} swap ${count}`);
-        player.swapCount = count;
-        const next = findNextSeat(seatIdx, { allowZeroStack: true });
-        state.turnIndex = next;
-        selectedSeat = next;
-        saveState();
-        playTone('check');
-        render();
-        showToast(count === 0 ? `${player.name} keeps all 5!` : `${player.name}: swap ${count} card${count === 1 ? '' : 's'}`);
       }
 
       function toggleFold(seatIdx) {
@@ -2503,12 +2097,10 @@
         pushUndo(`${player.name} ${player.folded ? 'back in' : 'folded'}`);
         player.folded = !player.folded;
         if (player.folded) {
-          const next = findNextSeat(seatIdx, { allowZeroStack: getCurrentPhase().kind === 'draw' });
-          state.turnIndex = next;
-          selectedSeat = next;
+          selectedSeat = findNextActiveSeat(seatIdx);
         }
         saveState();
-        playTone('check');
+        playTone('chip');
         render();
         const active = getActivePlayers();
         if (player.folded && active.length === 1 && state.pot > 0) {
@@ -2529,23 +2121,18 @@
         for (const p of state.players) {
           p.handBet = 0;
           p.phaseBet = 0;
-          p.acted = false;
-          p.swapCount = null;
           p.folded = false;
         }
         state.pot = carryoverPot;
         state.round += 1;
-        state.dealerIndex = (state.dealerIndex + 1) % 4;
         state.phaseIndex = 0;
-        state.turnIndex = findNextSeat(state.dealerIndex);
-        selectedSeat = state.turnIndex;
       }
 
       function undoLastAction() {
         if (undoStack.length === 0) return;
         const last = undoStack.pop();
         state = last.snapshot;
-        selectedSeat = typeof last.selectedSeat === 'number' ? last.selectedSeat : state.turnIndex;
+        selectedSeat = typeof last.selectedSeat === 'number' ? last.selectedSeat : 0;
         lastWonIds.clear();
         saveState();
         playTone('undo');
@@ -2575,13 +2162,10 @@
           returned += p.handBet;
           p.handBet = 0;
           p.phaseBet = 0;
-          p.acted = false;
-          p.swapCount = null;
           p.folded = false;
         }
         state.pot = Math.max(0, state.pot - returned);
         state.phaseIndex = 0;
-        selectedSeat = findNextSeat(state.dealerIndex);
         saveState();
         playTone('undo');
         settingsDialog.close();
@@ -2719,7 +2303,7 @@
         render();
         showToast(
           winnerPlayers.length === 1
-            ? `🏆 ${names[0]} won ${formatWithUnit(potTotal)}! D → ${state.players[state.dealerIndex].name}`
+            ? `🏆 ${names[0]} won ${formatWithUnit(potTotal)}!`
             : `🏆 ${names.join(' & ')} split ${formatWithUnit(potTotal - carryover)}!`
         );
         setTimeout(() => { lastWonIds.clear(); }, 1200);
@@ -2779,7 +2363,7 @@
           const netClass = net > 0 ? 'net-pos' : (net < 0 ? 'net-neg' : '');
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td><span aria-hidden="true">${p.avatar}</span> <strong>${escapeHtml(p.name)}</strong>${p.isKid ? ' <span class="tag-pill tag-kid">Kid</span>' : ''}</td>
+            <td><span aria-hidden="true">${p.avatar}</span> <strong>${escapeHtml(p.name)}</strong></td>
             <td class="num">${p.wins}</td>
             <td class="num"><strong>${formatAmount(p.stack)}</strong></td>
             <td class="num ${netClass}">${net === 0 ? '0' : formatAmount(net, { signed: true })}</td>
@@ -2790,7 +2374,7 @@
         const list = $('historyList');
         list.innerHTML = '';
         if (state.history.length === 0) {
-          list.innerHTML = '<li class="empty-state">No hands completed yet. Step through a hand and award your first pot!</li>';
+          list.innerHTML = '<li class="empty-state">No hands completed yet.</li>';
         } else {
           for (const entry of state.history) {
             const li = document.createElement('li');
@@ -2818,13 +2402,13 @@
         historyDialog.showModal();
       }
 
-      function openSettingsDialog(focusSeatIdx = null) {
-        $('gameModeSelect').value = state.settings.gameMode;
+      function openSettingsDialog() {
         $('layoutSelect').value = state.settings.layout;
         $('currencySelect').value = state.settings.currency;
         $('stakesSelect').value = state.settings.stakes;
         $('startingStackInput').value = state.settings.startingStack / 100;
         $('anteInput').value = state.settings.ante / 100;
+        $('soundCheck').checked = state.settings.sound;
 
         const container = $('playerEditors');
         container.innerHTML = '';
@@ -2860,10 +2444,6 @@
             </div>
             <div class="player-edit-bottom">
               <select name="color-${idx}" aria-label="Seat ${idx + 1} color">${colorOpts}</select>
-              <label style="display:inline-flex;align-items:center;gap:5px;">
-                <input type="checkbox" name="kid-${idx}" ${p.isKid ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--success);">
-                Kid
-              </label>
               <label style="display:inline-flex;align-items:center;gap:5px;margin-left:auto;">
                 Stack:
                 <input class="stack-input" type="number" name="stack-${idx}" value="${p.stack / 100}" min="0" max="100000" step="any" aria-label="${escapeAttr(p.name)} stack">
@@ -2877,31 +2457,18 @@
         });
 
         settingsDialog.showModal();
-        if (focusSeatIdx !== null) {
-          const input = settingsDialog.querySelector(`input[name="name-${focusSeatIdx}"]`);
-          if (input) {
-            input.focus();
-            input.select();
-          }
-        }
       }
 
       function saveSettings(e) {
         e.preventDefault();
-        pushUndo('Update setup & seats');
+        pushUndo('Update setup');
 
-        const prevMode = state.settings.gameMode;
-        state.settings.gameMode = $('gameModeSelect').value;
         state.settings.layout = $('layoutSelect').value;
-        state.settings.currency = $('currencySelect').value;
+        state.settings.currency = $('currencySelect').value === 'dollars' ? 'dollars' : 'chips';
         state.settings.stakes = $('stakesSelect').value;
         state.settings.startingStack = Math.round(Math.max(1, Number($('startingStackInput').value) || 100) * 100);
         state.settings.ante = Math.round(Math.max(0.25, Number($('anteInput').value) || 5) * 100);
-
-        if (prevMode !== state.settings.gameMode) {
-          state.phaseIndex = 0;
-          selectedSeat = state.turnIndex;
-        }
+        state.settings.sound = $('soundCheck').checked;
 
         const rows = settingsDialog.querySelectorAll('.player-edit-row');
         rows.forEach((row, idx) => {
@@ -2909,7 +2476,6 @@
           p.avatar = row.querySelector('.avatar-cycle-btn').dataset.avatar;
           p.name = row.querySelector(`input[name="name-${idx}"]`).value.trim() || `Player ${idx + 1}`;
           p.color = row.querySelector(`select[name="color-${idx}"]`).value;
-          p.isKid = row.querySelector(`input[name="kid-${idx}"]`).checked;
 
           const nextStack = Math.max(0, Math.round((Number(row.querySelector(`input[name="stack-${idx}"]`).value) || 0) * 100));
           if (nextStack !== p.stack) {
@@ -2937,13 +2503,10 @@
           p.buyIn = start;
           p.handBet = 0;
           p.phaseBet = 0;
-          p.acted = false;
-          p.swapCount = null;
           p.folded = false;
           p.wins = 0;
         }
-        state.turnIndex = findNextSeat(state.dealerIndex);
-        selectedSeat = state.turnIndex;
+        selectedSeat = 0;
         saveState();
         resetDialog.close();
         settingsDialog.close();
@@ -2952,26 +2515,83 @@
         showToast('Fresh game started!');
       }
 
-      function renderChipDots(stackUnits100) {
-        const start = Math.max(100, state.settings.startingStack);
-        const ratio = Math.min(stackUnits100 / start, 2);
-        const dotCount = stackUnits100 <= 0 ? 0 : Math.max(1, Math.min(8, Math.round(ratio * 6)));
-        let html = '';
-        for (let i = 0; i < dotCount; i++) {
-          html += `<span class="chip-dot${i >= 6 ? ' big' : ''}"></span>`;
-        }
-        return html;
-      }
-
       function renderDealerDock(phase, preset, highestPhaseBet) {
+        if (phase.kind === 'ante') {
+          dealerDock.classList.add('is-calm');
+          dealerDock.innerHTML = `
+            <div class="calm-row">
+              <p class="calm-text">Everyone puts ${formatWithUnit(state.settings.ante)} in to start the hand.</p>
+              <button type="button" class="dock-tiny-btn" data-dock-action="skip-ante">Skip Ante →</button>
+            </div>
+          `;
+          return;
+        }
+
+        if (phase.kind === 'deal') {
+          dealerDock.classList.add('is-calm');
+          dealerDock.innerHTML = `
+            <div class="calm-row">
+              <p class="calm-text">Deal 5 secret cards to each player, then start the first bet.</p>
+            </div>
+          `;
+          return;
+        }
+
+        if (phase.kind === 'draw') {
+          dealerDock.classList.add('is-calm');
+          dealerDock.innerHTML = `
+            <div class="calm-row">
+              <p class="calm-text">Swap cards — each player can trade up to 3 cards (or 4 with an Ace).</p>
+            </div>
+          `;
+          return;
+        }
+
+        dealerDock.classList.remove('is-calm');
         const p = state.players[selectedSeat];
         const theme = getColorTheme(p.color);
-        const toCall = Math.max(0, highestPhaseBet - p.phaseBet);
-        const isLow = p.stack <= state.settings.ante * 2;
-
         dealerDock.style.setProperty('--sel-color', theme.hex);
 
-        const headerHtml = `
+        if (phase.kind === 'showdown') {
+          if (state.pot <= 0) {
+            dealerDock.classList.add('is-calm');
+            dealerDock.innerHTML = `
+              <div class="calm-row">
+                <p class="calm-text">Pot is empty. Start the next hand when ready.</p>
+              </div>
+            `;
+            return;
+          }
+          dealerDock.innerHTML = `
+            <div class="dock-header">
+              <div class="dock-player">
+                <span class="dock-dot" aria-hidden="true"></span>
+                <span>Tap a seat to pick winner · ${p.avatar} ${escapeHtml(p.name)}</span>
+              </div>
+            </div>
+            <div class="dock-action-row">
+              <button type="button" class="dock-act-btn is-win" data-dock-action="quickwin">
+                🏆 ${escapeHtml(p.name)} Wins (${formatWithUnit(state.pot)})
+              </button>
+              <button type="button" class="dock-act-btn is-split" data-dock-action="split">
+                Split Pot
+              </button>
+            </div>
+          `;
+          return;
+        }
+
+        // Betting phases (Bet 1 & Bet 2)
+        const toCall = Math.max(0, highestPhaseBet - p.phaseBet);
+        const isLow = p.stack <= state.settings.ante * 2;
+        const canCall = !p.folded && toCall > 0 && p.stack > 0;
+
+        const chipBtns = preset.chips.map((amt) => {
+          const disabled = p.folded || p.stack <= 0;
+          return `<button type="button" class="dock-chip-btn" data-dock-action="bet" data-amount="${amt}" ${disabled ? 'disabled' : ''} aria-label="Add ${formatWithUnit(amt)} for ${escapeAttr(p.name)}">+${formatAmount(amt, { compact: true })}</button>`;
+        }).join('');
+
+        dealerDock.innerHTML = `
           <div class="dock-header">
             <div class="dock-player">
               <span class="dock-dot" aria-hidden="true"></span>
@@ -2979,79 +2599,22 @@
               <span class="dock-name">${escapeHtml(p.name)}</span>
               <span class="dock-meta">· Stack ${formatAmount(p.stack)} · In pot ${formatAmount(p.handBet)}</span>
             </div>
-            <div class="dock-header-btns">
-              <button type="button" class="dock-tiny-btn${isLow ? ' is-low' : ''}" data-dock-action="refill" data-player="${p.id}">+ Refill</button>
-              <button type="button" class="dock-tiny-btn" data-dock-action="edit" data-seat="${selectedSeat}">Edit</button>
-            </div>
+            <button type="button" class="dock-tiny-btn${isLow ? ' is-low' : ''}" data-dock-action="refill" data-player="${p.id}">+ Refill</button>
+          </div>
+          <div class="dock-chip-row" role="group" aria-label="Add chips for ${escapeAttr(p.name)}">${chipBtns}</div>
+          <div class="dock-action-row">
+            <button type="button" class="dock-act-btn is-call" data-dock-action="call" ${canCall ? '' : 'disabled'}>
+              ${canCall ? `Call +${formatAmount(Math.min(toCall, p.stack), { compact: true })}` : 'Matched'}
+            </button>
+            <button type="button" class="dock-act-btn" data-dock-action="allin" ${p.folded || p.stack <= 0 ? 'disabled' : ''}>All-In</button>
+            <button type="button" class="dock-act-btn${p.folded ? ' is-fold-active' : ''}" data-dock-action="fold" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>
           </div>
         `;
-
-        let controlsHtml = '';
-        if (phase.kind === 'draw') {
-          controlsHtml = `
-            <div class="dock-swap-row" role="group" aria-label="Swap cards for ${escapeAttr(p.name)}">
-              ${[0, 1, 2, 3, 4].map((n) => `
-                <button type="button" class="dock-swap-btn${p.swapCount === n ? ' is-selected' : ''}" data-dock-action="swap" data-count="${n}" ${p.folded ? 'disabled' : ''}>
-                  ${n === 0 ? 'Keep 5' : `Swap ${n}`}
-                </button>
-              `).join('')}
-            </div>
-            <div class="dock-action-row">
-              <button type="button" class="dock-act-btn is-next" data-dock-action="next">Next Seat →</button>
-              <button type="button" class="dock-act-btn${p.folded ? ' is-fold-active' : ''}" data-dock-action="fold" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>
-            </div>
-          `;
-        } else if (phase.kind === 'showdown') {
-          controlsHtml = `
-            <div class="dock-action-row">
-              <button type="button" class="dock-act-btn is-win" data-dock-action="quickwin" ${state.pot <= 0 ? 'disabled' : ''}>
-                🏆 ${escapeHtml(p.name)} Wins (${formatWithUnit(state.pot)})
-              </button>
-              <button type="button" class="dock-act-btn is-next" data-dock-action="split" ${state.pot <= 0 ? 'disabled' : ''}>
-                Split / Pick
-              </button>
-            </div>
-          `;
-        } else {
-          // Betting, Ante, Deal, or Open Pot
-          const chipBtns = preset.chips.map((amt) => {
-            const disabled = p.folded || p.stack <= 0;
-            return `<button type="button" class="dock-chip-btn" data-dock-action="bet" data-amount="${amt}" ${disabled ? 'disabled' : ''} aria-label="Add ${formatWithUnit(amt)} for ${escapeAttr(p.name)}">+${formatAmount(amt, { compact: true })}</button>`;
-          }).join('');
-
-          let leadBtn = '';
-          if (phase.kind === 'bet' && !p.folded) {
-            if (toCall > 0 && p.stack > 0) {
-              leadBtn = `<button type="button" class="dock-act-btn is-call" data-dock-action="call">Call +${formatAmount(Math.min(toCall, p.stack), { compact: true })}</button>`;
-            } else if (toCall === 0 && !p.acted) {
-              leadBtn = `<button type="button" class="dock-act-btn is-call" data-dock-action="check">Check</button>`;
-            } else {
-              leadBtn = `<button type="button" class="dock-act-btn is-next" data-dock-action="next">Next Seat →</button>`;
-            }
-          } else if (phase.kind === 'ante' && !p.folded && p.stack > 0) {
-            leadBtn = `<button type="button" class="dock-act-btn is-call" data-dock-action="ante1">+ Ante (${formatAmount(state.settings.ante, { compact: true })})</button>`;
-          } else {
-            leadBtn = `<button type="button" class="dock-act-btn is-next" data-dock-action="next">Next Seat →</button>`;
-          }
-
-          controlsHtml = `
-            <div class="dock-chip-row" role="group" aria-label="Add chips for ${escapeAttr(p.name)}">${chipBtns}</div>
-            <div class="dock-action-row">
-              ${leadBtn}
-              <button type="button" class="dock-act-btn" data-dock-action="allin" ${p.folded || p.stack <= 0 ? 'disabled' : ''}>All-In</button>
-              <button type="button" class="dock-act-btn${p.folded ? ' is-fold-active' : ''}" data-dock-action="fold" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>
-            </div>
-          `;
-        }
-
-        dealerDock.innerHTML = headerHtml + controlsHtml;
       }
 
       // Main Render
       function render() {
-        const meta = CURRENCY_META[state.settings.currency];
         const preset = getActivePreset();
-        const phases = getPhases();
         const phase = getCurrentPhase();
         const highestPhaseBet = getHighestPhaseBet();
         const activePlayers = getActivePlayers();
@@ -3061,16 +2624,10 @@
         tableBoard.dataset.layout = layoutMeta.id;
         layoutIcon.textContent = layoutMeta.icon;
         layoutLabel.textContent = layoutMeta.label;
-
         btnUndo.disabled = undoStack.length === 0;
-        btnSound.setAttribute('aria-pressed', String(state.settings.sound));
-        soundIcon.innerHTML = state.settings.sound
-          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
-          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
 
         // Phase Stepper
-        phaseStepper.classList.toggle('single', phases.length === 1);
-        phaseStepper.innerHTML = phases.map((ph, idx) => {
+        phaseStepper.innerHTML = PHASES.map((ph, idx) => {
           const cls = idx < state.phaseIndex ? 'is-done' : (idx === state.phaseIndex ? 'is-current' : '');
           return `
             <button type="button" class="phase-step ${cls}" data-phase-idx="${idx}" role="tab" aria-selected="${idx === state.phaseIndex}">
@@ -3080,107 +2637,49 @@
           `;
         }).join('');
 
-        // Pot & Coach
-        roundLabel.textContent = `Hand ${state.round} · D: ${state.players[state.dealerIndex].name}`;
+        // Pot & Primary Action Button
+        roundLabel.textContent = `Hand ${state.round}`;
         potValueText.textContent = formatAmount(state.pot);
-        potUnitText.textContent = state.settings.currency === 'dollars'
-          ? ''
-          : (state.pot === 100 ? meta.singular : meta.plural);
-        coachDesc.textContent = phase.tip;
+        potUnitText.textContent = state.settings.currency === 'dollars' ? '' : (state.pot === 100 ? 'chip' : 'chips');
 
         const onlyOneLeft = activePlayers.length === 1 && state.pot > 0 && phase.kind !== 'ante';
-        const bettingDone = phase.kind === 'bet' && isBettingRoundComplete();
-        const drawDone = phase.kind === 'draw' && isDrawRoundComplete();
-
-        toCallPill.classList.remove('is-ready');
-        if (onlyOneLeft) {
-          toCallPill.textContent = `${activePlayers[0].name} wins!`;
-          toCallPill.classList.add('is-ready');
-        } else if (phase.kind === 'ante') {
-          toCallPill.textContent = `Ante: ${formatAmount(state.settings.ante, { compact: true })}`;
-        } else if (phase.kind === 'deal') {
-          toCallPill.textContent = `D: ${state.players[state.dealerIndex].name}`;
-        } else if (phase.kind === 'bet') {
-          if (bettingDone) {
-            toCallPill.textContent = '✓ All matched!';
-            toCallPill.classList.add('is-ready');
-          } else if (highestPhaseBet > 0) {
-            toCallPill.textContent = `To call: ${formatAmount(highestPhaseBet, { compact: true })}`;
-          } else {
-            toCallPill.textContent = `${state.players[state.turnIndex].name}'s turn`;
-          }
-        } else if (phase.kind === 'draw') {
-          if (drawDone) {
-            toCallPill.textContent = '✓ All swaps picked!';
-            toCallPill.classList.add('is-ready');
-          } else {
-            toCallPill.textContent = `${state.players[state.turnIndex].name} swaps`;
-          }
+        if (phase.kind === 'showdown' && state.pot > 0) {
+          btnPhaseAction.hidden = true;
         } else {
-          toCallPill.textContent = state.pot > 0 ? 'Pick winner' : 'Ready';
+          btnPhaseAction.hidden = false;
+          if (onlyOneLeft) {
+            btnPhaseAction.textContent = `Award ${activePlayers[0].name} 🏆`;
+            btnPhaseAction.disabled = false;
+          } else {
+            btnPhaseAction.textContent = phase.cta(state);
+            btnPhaseAction.disabled = (phase.kind === 'ante' && !state.players.some((p) => !p.folded && p.stack > 0));
+          }
         }
 
-        if (onlyOneLeft) {
-          btnPhaseAction.textContent = `Award ${activePlayers[0].name} 🏆`;
-          btnPhaseAction.disabled = false;
-        } else if (phase.kind === 'showdown' && state.pot === 0) {
-          btnPhaseAction.textContent = `Start Hand ${state.round + 1} →`;
-          btnPhaseAction.disabled = false;
-        } else {
-          btnPhaseAction.textContent = phase.cta(state);
-          btnPhaseAction.disabled = (phase.kind === 'ante' && !state.players.some((p) => !p.folded && p.stack > 0));
-        }
-
-        // Mirrored strip facing across the table
+        // Mirrored Strip for Across-the-Table Players
         mirrorPotVal.textContent = formatWithUnit(state.pot);
         mirrorToCall.textContent = (phase.kind === 'bet' && highestPhaseBet > 0)
           ? `· Call ${formatAmount(highestPhaseBet)}`
           : `· Hand ${state.round}`;
         mirrorPhaseTitle.textContent = phase.title;
 
-        // Render Display-First Seat Cards
+        // Display-First Seat Cards
         state.players.forEach((p, idx) => {
           const slot = $(`seatSlot${idx}`);
           const theme = getColorTheme(p.color);
-          const isDealer = idx === state.dealerIndex;
           const isSelected = idx === selectedSeat;
           const toCall = Math.max(0, highestPhaseBet - p.phaseBet);
           const justWon = lastWonIds.has(p.id);
-
-          let statusTags = '';
-          if (p.folded) {
-            statusTags = '<span class="tag-pill tag-folded">Folded</span>';
-          } else if (phase.kind === 'draw' && p.swapCount !== null) {
-            statusTags = `<span class="tag-pill tag-swap">${p.swapCount === 0 ? 'Keep 5' : `Swap ${p.swapCount}`}</span>`;
-          } else if (phase.kind === 'bet' && p.acted && toCall === 0) {
-            statusTags = '<span class="tag-pill tag-checked">✓ Ready</span>';
-          } else if (isSelected && (phase.kind === 'bet' || phase.kind === 'draw')) {
-            statusTags = '<span class="tag-pill tag-acting">Acting</span>';
-          } else if (isSelected) {
-            statusTags = '<span class="tag-pill tag-acting">Selected</span>';
-          }
-
-          let rightHeroHtml = '<span class="dash-muted" aria-hidden="true">—</span>';
-          if (phase.kind === 'bet' && !p.folded && toCall > 0) {
-            rightHeroHtml = `<span class="call-badge">+${formatAmount(toCall, { compact: true })} to call</span>`;
-          } else if (phase.kind === 'bet' && p.phaseBet > 0 && p.phaseBet !== p.handBet) {
-            rightHeroHtml = `<span class="rd-badge">Rd: ${formatAmount(p.phaseBet, { compact: true })}</span>`;
-          }
+          const callBadgeHtml = (phase.kind === 'bet' && !p.folded && toCall > 0)
+            ? `<span class="call-badge">+${formatAmount(toCall, { compact: true })} to call</span>`
+            : '';
 
           slot.innerHTML = `
             <button type="button" class="player-card${isSelected ? ' is-selected' : ''}${p.folded ? ' is-folded' : ''}${justWon ? ' just-won' : ''}" data-select-seat="${idx}" aria-pressed="${isSelected}" style="--player-color:${theme.hex};--player-tint:${theme.bg};" aria-label="${escapeAttr(p.name)}, ${formatWithUnit(p.handBet)} in pot, stack ${formatWithUnit(p.stack)}${p.folded ? ', folded' : ''}">
               <div class="seat-head">
-                <span class="avatar-chip" aria-hidden="true">
-                  ${p.avatar}
-                  ${isDealer ? '<span class="dealer-puck" title="Dealer">D</span>' : ''}
-                </span>
-                <div class="seat-title-wrap">
-                  <div class="seat-name-row">
-                    <span class="seat-name">${escapeHtml(p.name)}</span>
-                    ${p.isKid ? '<span class="kid-star">★ Kid</span>' : ''}
-                  </div>
-                  <div class="seat-status-row">${statusTags}</div>
-                </div>
+                <span class="avatar-chip" aria-hidden="true">${p.avatar}</span>
+                <span class="seat-name">${escapeHtml(p.name)}</span>
+                ${p.folded ? '<span class="tag-folded">Folded</span>' : ''}
               </div>
 
               <div class="pot-hero-box${p.handBet > 0 ? ' has-bet' : ' is-zero'}">
@@ -3188,12 +2687,11 @@
                   <span class="pot-hero-label">In Pot</span>
                   <span class="pot-hero-value">${formatAmount(p.handBet)}</span>
                 </div>
-                <div class="pot-hero-right">${rightHeroHtml}</div>
+                ${callBadgeHtml}
               </div>
 
               <div class="seat-foot">
                 <span class="seat-stack-text${p.stack === 0 ? ' is-empty' : ''}">Stack ${formatAmount(p.stack)}</span>
-                <span class="chip-dots" aria-hidden="true">${renderChipDots(p.stack)}</span>
                 <span class="seat-wins">🏆 ${p.wins}</span>
               </div>
             </button>
@@ -3235,46 +2733,25 @@
         const action = dockBtn.dataset.dockAction;
 
         if (action === 'bet') placeBet(selectedSeat, Number(dockBtn.dataset.amount));
-        else if (action === 'ante1') placeBet(selectedSeat, state.settings.ante, { advance: true });
-        else if (action === 'check') checkTurn(selectedSeat);
         else if (action === 'call') callBet(selectedSeat);
         else if (action === 'allin') goAllIn(selectedSeat);
-        else if (action === 'swap') setSwapCount(selectedSeat, Number(dockBtn.dataset.count));
         else if (action === 'fold') toggleFold(selectedSeat);
-        else if (action === 'next') advanceSelection();
+        else if (action === 'skip-ante') goToPhase(1);
         else if (action === 'quickwin') quickAwardSingle(selectedSeat);
         else if (action === 'split') openAwardDialog();
         else if (action === 'refill') openRefillDialog(dockBtn.dataset.player);
-        else if (action === 'edit') openSettingsDialog(Number(dockBtn.dataset.seat));
       });
 
       btnPhaseAction.addEventListener('click', handleMainPhaseAction);
       btnUndo.addEventListener('click', undoLastAction);
-      btnLayout.addEventListener('click', cycleLayout);
+      $('btnLayout').addEventListener('click', cycleLayout);
       $('btnHands').addEventListener('click', openHandsDialog);
       $('btnHistory').addEventListener('click', openHistoryDialog);
-      $('btnSettings').addEventListener('click', () => openSettingsDialog());
-      btnSound.addEventListener('click', () => {
-        state.settings.sound = !state.settings.sound;
-        saveState();
-        render();
-        if (state.settings.sound) playTone('chip');
-        showToast(state.settings.sound ? 'Sound effects on' : 'Sound effects muted');
-      });
+      $('btnSettings').addEventListener('click', openSettingsDialog);
 
       $('keepRemainderCheck').addEventListener('change', renderAwardDialog);
       $('btnConfirmAward').addEventListener('click', confirmAwardPot);
       $('settingsForm').addEventListener('submit', saveSettings);
-      $('btnNextDealer').addEventListener('click', () => {
-        pushUndo('Pass dealer button');
-        state.dealerIndex = (state.dealerIndex + 1) % 4;
-        state.turnIndex = findNextSeat(state.dealerIndex);
-        selectedSeat = state.turnIndex;
-        saveState();
-        settingsDialog.close();
-        render();
-        showToast(`Dealer button passed to ${state.players[state.dealerIndex].name}`);
-      });
       $('btnReturnPot').addEventListener('click', returnPotToPlayers);
       $('btnOpenReset').addEventListener('click', () => resetDialog.showModal());
       $('btnConfirmReset').addEventListener('click', resetGame);
