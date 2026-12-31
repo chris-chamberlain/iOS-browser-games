@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Table Pot — Tabletop Poker &amp; Chip Tracker</title>
-  <meta name="description" content="Tabletop 4-player family poker pot and chip tracker that sits in the middle of the table, steps through 5-Card Draw phases, and helps kids learn as they play.">
+  <meta name="description" content="Tabletop 4-player family poker pot and chip tracker that sits flat in the middle of the table, steps through 5-Card Draw phases, and keeps every player's pot total unmistakable.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icon-180.png">
   <link rel="apple-touch-icon" href="icon-180.png">
@@ -32,23 +32,22 @@
       --ink-muted: #4b5c52;
       --ink-light: #f6f3ea;
       --ink-light-dim: #c6d6cc;
-      --danger: #c63832;
+      --danger: #b8322c;
+      --danger-bg: #fdebe9;
       --success: #1d7a47;
-      --turn-glow: #f4cd73;
-      --radius-lg: 18px;
+      --radius-lg: 16px;
       --radius-md: 12px;
-      --shadow-card: 0 10px 24px rgba(4, 18, 12, 0.36), 0 2px 6px rgba(4, 18, 12, 0.22);
-      --shadow-pot: 0 14px 34px rgba(4, 18, 12, 0.45), inset 0 1px 0 rgba(255, 248, 224, 0.2);
+      --shadow-card: 0 8px 20px rgba(4, 18, 12, 0.34), 0 2px 5px rgba(4, 18, 12, 0.22);
+      --shadow-pot: 0 12px 30px rgba(4, 18, 12, 0.44), inset 0 1px 0 rgba(255, 248, 224, 0.18);
       --font-display: "Fraunces", Georgia, "Times New Roman", serif;
       --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-      /* Distinct player themes with >= 4.5:1 contrast pairings */
       --p-crimson: #b8322c;
       --p-crimson-bg: #fcebe9;
       --p-cobalt: #1e5fa8;
       --p-cobalt-bg: #eaf2fb;
-      --p-amber: #a85c06;
-      --p-amber-bg: #fcf3e3;
+      --p-amber: #9c5404;
+      --p-amber-bg: #fcf2df;
       --p-emerald: #196b45;
       --p-emerald-bg: #e7f6ee;
       --p-plum: #7d3577;
@@ -61,13 +60,15 @@
       box-sizing: border-box;
     }
 
-    html {
+    html, body {
+      margin: 0;
+      padding: 0;
+      overflow-x: clip;
       background-color: var(--felt-deep);
       -webkit-text-size-adjust: 100%;
     }
 
     body {
-      margin: 0;
       min-height: 100dvh;
       font-family: var(--font-sans);
       color: var(--ink-light);
@@ -75,9 +76,10 @@
       background-image:
         radial-gradient(ellipse 88% 58% at 50% 50%, var(--felt-light) 0%, var(--felt-mid) 52%, var(--felt-deep) 100%),
         repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.013) 0px, rgba(255, 255, 255, 0.013) 2px, transparent 2px, transparent 6px);
-      padding-top: max(10px, env(safe-area-inset-top));
-      padding-bottom: max(12px, env(safe-area-inset-bottom));
-      padding-inline: max(10px, env(safe-area-inset-left));
+      padding-top: max(8px, env(safe-area-inset-top));
+      padding-bottom: max(10px, env(safe-area-inset-bottom));
+      padding-left: max(8px, env(safe-area-inset-left));
+      padding-right: max(8px, env(safe-area-inset-right));
       -webkit-tap-highlight-color: transparent;
       user-select: none;
     }
@@ -91,24 +93,31 @@
       cursor: pointer;
     }
 
-    button:focus-visible, input:focus-visible, select:focus-visible {
+    button:focus-visible, input:focus-visible, select:focus-visible, [role="button"]:focus-visible {
       outline: 3px solid var(--brass-bright);
       outline-offset: 2px;
     }
 
-    /* Main Tabletop Board Container */
+    /* Main Tabletop Board — always bounded to viewport width */
     .table-board {
-      max-width: 1120px;
-      min-height: calc(100dvh - 22px);
+      width: 100%;
+      max-width: 1080px;
+      min-width: 0;
+      min-height: calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
       margin-inline: auto;
       display: grid;
-      gap: 10px;
+      gap: 8px;
     }
 
-    /* MODE 1: ACROSS (2 across from 2 - top row rotated 180deg, center table, bottom row upright) */
+    .seat-slot, .center-table, .player-card, .dealer-dock, .phase-coach {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    /* MODE 1: ACROSS (2 across from 2 on ALL screen widths including iPhone portrait!) */
     .table-board[data-layout="across"] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-rows: auto 1fr auto;
+      grid-template-rows: auto minmax(0, 1fr) auto;
       grid-template-areas:
         "seat0 seat1"
         "center center"
@@ -121,7 +130,7 @@
       transform: rotate(180deg);
     }
 
-    /* MODE 2: UPRIGHT (All 4 cards upright, center band on top) */
+    /* MODE 2: FLAT / UPRIGHT (All 4 cards upright, center band on top) */
     .table-board[data-layout="upright"] {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: auto auto auto;
@@ -130,16 +139,17 @@
         "seat0 seat1"
         "seat3 seat2";
       align-items: start;
+      align-content: start;
     }
 
     .table-board[data-layout="upright"] .mirror-strip {
       display: none;
     }
 
-    /* MODE 3: 4-SIDES (Compass N / E / S / W around the table) */
+    /* MODE 3: 4-SIDES (Compass N / E / S / W on tablet/desktop >= 740px) */
     .table-board[data-layout="sides"] {
-      grid-template-columns: minmax(175px, 210px) minmax(0, 1fr) minmax(175px, 210px);
-      grid-template-rows: auto minmax(310px, 1fr) auto;
+      grid-template-columns: minmax(145px, 195px) minmax(0, 1fr) minmax(145px, 195px);
+      grid-template-rows: auto minmax(265px, 1fr) auto;
       grid-template-areas:
         ".     seat0  ."
         "seat3 center seat1"
@@ -148,14 +158,9 @@
       justify-items: stretch;
     }
 
-    .table-board[data-layout="sides"] .seat-slot[data-seat="0"] {
-      max-width: 480px;
-      width: 100%;
-      justify-self: center;
-    }
-
+    .table-board[data-layout="sides"] .seat-slot[data-seat="0"],
     .table-board[data-layout="sides"] .seat-slot[data-seat="2"] {
-      max-width: 480px;
+      max-width: 440px;
       width: 100%;
       justify-self: center;
     }
@@ -167,7 +172,7 @@
     .table-board[data-layout="sides"] .seat-slot[data-seat="3"],
     .table-board[data-layout="sides"] .seat-slot[data-seat="1"] {
       position: relative;
-      min-height: 315px;
+      min-height: 265px;
       overflow: visible;
     }
 
@@ -175,7 +180,7 @@
       position: absolute;
       left: 50%;
       top: 50%;
-      width: 310px;
+      width: 250px;
       transform: translate(-50%, -50%) rotate(90deg);
     }
 
@@ -183,23 +188,8 @@
       position: absolute;
       left: 50%;
       top: 50%;
-      width: 310px;
+      width: 250px;
       transform: translate(-50%, -50%) rotate(-90deg);
-    }
-
-    .table-board[data-layout="sides"] .seat-slot[data-seat="3"] .player-card,
-    .table-board[data-layout="sides"] .seat-slot[data-seat="1"] .player-card {
-      padding: 10px 11px;
-      gap: 7px;
-    }
-
-    .table-board[data-layout="sides"] .seat-slot[data-seat="3"] .chip-meter,
-    .table-board[data-layout="sides"] .seat-slot[data-seat="1"] .chip-meter {
-      display: none;
-    }
-
-    .table-board[data-layout="sides"] .center-table {
-      min-width: 0;
     }
 
     .seat-slot[data-seat="0"] { grid-area: seat0; }
@@ -208,96 +198,392 @@
     .seat-slot[data-seat="3"] { grid-area: seat3; }
     .center-table { grid-area: center; }
 
-    /* Center Table Felt Band */
-    .center-table {
-      background:
-        radial-gradient(circle at 50% 50%, rgba(244, 205, 115, 0.13), transparent 72%),
-        linear-gradient(180deg, rgba(10, 36, 25, 0.94), rgba(7, 26, 18, 0.97));
-      border: 1.5px solid rgba(224, 179, 84, 0.5);
-      border-radius: 22px;
-      box-shadow: var(--shadow-pot);
-      padding: 10px 14px 12px;
+    /* Display-First Player Seat Cards */
+    .player-card {
+      color-scheme: light;
+      width: 100%;
+      background: var(--cream);
+      color: var(--ink-dark);
+      border-radius: var(--radius-lg);
+      border: 2.5px solid var(--cream-border);
+      box-shadow: var(--shadow-card);
+      padding: 8px 9px 7px;
       display: flex;
       flex-direction: column;
-      gap: 9px;
+      gap: 6px;
+      text-align: left;
+      position: relative;
+      transition: opacity 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .player-card:active {
+      transform: scale(0.985);
+    }
+
+    .table-board[data-layout="across"] .seat-slot[data-seat="0"] .player-card:active,
+    .table-board[data-layout="across"] .seat-slot[data-seat="1"] .player-card:active,
+    .table-board[data-layout="sides"] .seat-slot[data-seat="0"] .player-card:active {
+      transform: rotate(180deg) scale(0.985);
+    }
+
+    .table-board[data-layout="sides"] .seat-slot[data-seat="3"] .player-card:active {
+      transform: translate(-50%, -50%) rotate(90deg) scale(0.985);
+    }
+
+    .table-board[data-layout="sides"] .seat-slot[data-seat="1"] .player-card:active {
+      transform: translate(-50%, -50%) rotate(-90deg) scale(0.985);
+    }
+
+    .player-card.is-selected {
+      border-color: var(--brass-bright);
+      box-shadow: 0 0 0 3px rgba(244, 205, 115, 0.55), var(--shadow-card);
+    }
+
+    .player-card.is-folded {
+      opacity: 0.62;
+      background: #e7e2d5;
+    }
+
+    .player-card.just-won {
+      border-color: var(--success);
+      box-shadow: 0 0 0 4px rgba(29, 122, 71, 0.45), var(--shadow-card);
+    }
+
+    /* Seat Header */
+    .seat-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .avatar-chip {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 1.15rem;
+      line-height: 1;
+      background: var(--player-tint);
+      border: 2px solid var(--player-color);
+      flex-shrink: 0;
       position: relative;
     }
 
-    /* Upside-down mirror strip for players sitting across the table */
+    .dealer-puck {
+      position: absolute;
+      right: -5px;
+      bottom: -4px;
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      background: #ffffff;
+      color: #18231d;
+      border: 1.5px solid #18231d;
+      font-size: 0.6rem;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    }
+
+    .seat-title-wrap {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .seat-name-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .seat-name {
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: var(--ink-dark);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kid-star {
+      font-size: 0.62rem;
+      font-weight: 800;
+      color: #6e4500;
+      background: #fff2cc;
+      border: 1px solid #d9a73b;
+      padding: 1px 4px;
+      border-radius: 999px;
+      line-height: 1.15;
+      flex-shrink: 0;
+    }
+
+    .seat-status-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 15px;
+    }
+
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 0.62rem;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 999px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .tag-acting { background: #18231d; color: var(--brass-bright); }
+    .tag-checked { background: #e3f4ea; color: #125432; border: 1px solid #6ab98d; }
+    .tag-folded { background: #ded9cb; color: #3f4742; border: 1px solid #9ea5a0; }
+    .tag-swap { background: #e8eefc; color: #1a438a; border: 1px solid #7aa2eb; }
+    .tag-kid { background: #fff2cc; color: #6e4500; border: 1px solid #d9a73b; }
+
+    /* Hero IN POT Box — the unmistakable focal point of every seat */
+    .pot-hero-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      border-radius: 12px;
+      background: var(--cream-soft);
+      border: 1.5px solid rgba(24, 35, 29, 0.14);
+      min-width: 0;
+    }
+
+    .pot-hero-box.has-bet {
+      background: var(--player-tint);
+      border-color: var(--player-color);
+    }
+
+    .pot-hero-left {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      min-width: 0;
+    }
+
+    .pot-hero-label {
+      font-size: 0.6rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-muted);
+      line-height: 1;
+    }
+
+    .pot-hero-box.has-bet .pot-hero-label {
+      color: var(--player-color);
+    }
+
+    .pot-hero-value {
+      font-family: var(--font-display);
+      font-size: clamp(1.35rem, 4.4vw, 1.85rem);
+      font-weight: 800;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-dark);
+      white-space: nowrap;
+    }
+
+    .pot-hero-box.is-zero .pot-hero-value {
+      color: #6b7670;
+    }
+
+    .pot-hero-right {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .call-badge {
+      font-size: 0.68rem;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 8px;
+      background: #fff0e6;
+      color: #8f2a0e;
+      border: 1px solid #d97a54;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rd-badge {
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      background: rgba(255, 255, 255, 0.72);
+      border: 1px solid rgba(24, 35, 29, 0.14);
+      padding: 1px 5px;
+      border-radius: 6px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dash-muted {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #8a948e;
+    }
+
+    /* Seat Footer: Remaining Stack + Visual Dots + Wins */
+    .seat-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+    }
+
+    .seat-stack-text {
+      white-space: nowrap;
+      color: var(--ink-dark);
+      font-weight: 800;
+    }
+
+    .seat-stack-text.is-empty {
+      color: var(--danger);
+    }
+
+    .chip-dots {
+      display: flex;
+      align-items: center;
+      gap: 3px;
+      flex: 1;
+      justify-content: center;
+      min-width: 0;
+      overflow: hidden;
+    }
+
+    .chip-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--player-color);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      flex-shrink: 0;
+    }
+
+    .chip-dot.big {
+      width: 8px;
+      height: 8px;
+      background: #c68d21;
+      border-color: #fff6d9;
+    }
+
+    .seat-wins {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    /* Center Table Felt Band */
+    .center-table {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(244, 205, 115, 0.14), transparent 72%),
+        linear-gradient(180deg, rgba(10, 36, 25, 0.95), rgba(7, 26, 18, 0.98));
+      border: 1.5px solid rgba(224, 179, 84, 0.5);
+      border-radius: 20px;
+      box-shadow: var(--shadow-pot);
+      padding: 8px 10px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      position: relative;
+    }
+
+    /* Mirrored Strip for Across-the-Table Players */
     .mirror-strip {
       transform: rotate(180deg);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-      padding: 6px 12px;
-      border-radius: 12px;
+      gap: 8px;
+      padding: 5px 10px;
+      border-radius: 10px;
       background: rgba(250, 246, 236, 0.08);
       border: 1px solid rgba(244, 205, 115, 0.25);
-      font-size: 0.84rem;
+      font-size: 0.74rem;
       color: var(--cream);
+      min-width: 0;
     }
 
-    .mirror-pot {
+    .mirror-left {
       display: inline-flex;
       align-items: baseline;
-      gap: 6px;
+      gap: 5px;
       font-weight: 800;
+      white-space: nowrap;
     }
 
     .mirror-pot-val {
       font-family: var(--font-display);
-      font-size: 1.15rem;
+      font-size: 0.98rem;
       color: var(--brass-bright);
       font-variant-numeric: tabular-nums;
     }
 
     .mirror-phase {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
       font-weight: 700;
       color: var(--cream);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .mirror-tip {
-      color: var(--ink-light-dim);
-      font-weight: 600;
-      font-size: 0.78rem;
-    }
-
-    /* Phase Stepper Bar */
+    /* Zero-Overflow Phase Stepper */
     .phase-stepper {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      overflow-x: auto;
-      scrollbar-width: none;
-      padding-bottom: 2px;
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 4px;
+      width: 100%;
     }
 
-    .phase-stepper::-webkit-scrollbar {
-      display: none;
+    .phase-stepper.single {
+      grid-template-columns: 1fr;
     }
 
     .phase-step {
-      flex: 1 1 0;
-      min-width: 78px;
+      min-width: 0;
       min-height: 36px;
-      padding: 5px 8px;
-      border-radius: 10px;
+      padding: 4px 2px;
+      border-radius: 9px;
       border: 1.5px solid rgba(250, 246, 236, 0.18);
       background: rgba(250, 246, 236, 0.06);
       color: var(--ink-light-dim);
-      font-size: 0.75rem;
+      font-size: 0.68rem;
       font-weight: 700;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      gap: 5px;
-      white-space: nowrap;
+      gap: 1px;
+      line-height: 1.05;
+      overflow: hidden;
       transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .phase-step-label {
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
 
     .phase-step:hover {
@@ -307,26 +593,26 @@
 
     .phase-step.is-done {
       border-color: rgba(114, 207, 152, 0.35);
-      background: rgba(29, 122, 71, 0.25);
+      background: rgba(29, 122, 71, 0.28);
       color: #c8f2d9;
     }
 
     .phase-step.is-current {
       border-color: var(--brass-bright);
-      background: linear-gradient(180deg, rgba(244, 205, 115, 0.28), rgba(224, 179, 84, 0.18));
+      background: linear-gradient(180deg, rgba(244, 205, 115, 0.3), rgba(224, 179, 84, 0.18));
       color: var(--cream);
-      box-shadow: 0 0 0 1px rgba(244, 205, 115, 0.4);
+      box-shadow: 0 0 0 1px rgba(244, 205, 115, 0.35);
       font-weight: 800;
     }
 
     .phase-num {
-      width: 18px;
-      height: 18px;
+      width: 15px;
+      height: 15px;
       border-radius: 50%;
-      background: rgba(250, 246, 236, 0.15);
+      background: rgba(250, 246, 236, 0.16);
       display: grid;
       place-items: center;
-      font-size: 0.68rem;
+      font-size: 0.6rem;
       font-weight: 800;
       flex-shrink: 0;
     }
@@ -341,91 +627,84 @@
       color: #ffffff;
     }
 
-    /* Center Main Row: Pot + Guide + Dealer Next Action */
+    /* Center Pot + Primary Phase CTA */
     .center-main {
-      display: grid;
-      grid-template-columns: auto 1fr auto;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .pot-and-cta {
+      display: flex;
       align-items: center;
-      gap: 12px 16px;
+      justify-content: space-between;
+      gap: 10px;
+      min-width: 0;
     }
 
     .pot-cluster {
       display: flex;
       align-items: center;
-      gap: 11px;
+      gap: 9px;
+      min-width: 0;
     }
 
-    .pot-visual {
-      width: 52px;
-      height: 52px;
-      border-radius: 14px;
+    .pot-chip-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
       background: rgba(250, 246, 236, 0.08);
       border: 1.5px solid rgba(224, 179, 84, 0.38);
-      display: flex;
-      flex-direction: column-reverse;
-      align-items: center;
-      justify-content: center;
-      gap: 3px;
-      padding: 6px;
+      display: grid;
+      place-items: center;
       flex-shrink: 0;
     }
 
-    .pot-chip-bar {
-      width: 30px;
-      height: 6px;
-      border-radius: 999px;
-      background: linear-gradient(90deg, #b88424, var(--brass-bright), #c9922c);
-      border: 1px solid rgba(39, 26, 4, 0.4);
-    }
-
-    .pot-chip-bar:nth-child(2n) {
-      background: linear-gradient(90deg, #b8322c, #e55b52, #b8322c);
-    }
-
-    .pot-chip-bar:nth-child(3n) {
-      background: linear-gradient(90deg, #1d5ba1, #4a90db, #1d5ba1);
-    }
-
-    .pot-empty-dot {
-      font-size: 1.35rem;
-      opacity: 0.65;
+    .pot-chip-icon svg {
+      width: 26px;
+      height: 26px;
+      display: block;
     }
 
     .pot-numbers {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: 1px;
+      min-width: 0;
     }
 
     .pot-kicker {
-      font-size: 0.72rem;
+      font-size: 0.64rem;
       font-weight: 800;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--brass-bright);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .pot-amount {
       font-family: var(--font-display);
-      font-size: clamp(1.7rem, 3.5vw, 2.3rem);
+      font-size: clamp(1.55rem, 5vw, 2.2rem);
       font-weight: 800;
       line-height: 1;
       font-variant-numeric: tabular-nums;
       color: var(--cream);
       display: flex;
       align-items: baseline;
-      gap: 6px;
+      gap: 5px;
     }
 
     .pot-unit {
       font-family: var(--font-sans);
-      font-size: 0.84rem;
+      font-size: 0.78rem;
       font-weight: 700;
       color: var(--ink-light-dim);
     }
 
     .pot-amount.pop {
-      animation: potPop 250ms cubic-bezier(0.22, 1, 0.36, 1);
+      animation: potPop 240ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     @keyframes potPop {
@@ -434,39 +713,61 @@
       100% { transform: scale(1); }
     }
 
-    /* Kid-Friendly Phase Coach Box */
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 42px;
+      padding: 8px 13px;
+      border-radius: 12px;
+      border: 1.5px solid #f7d98e;
+      background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+      color: var(--brass-ink);
+      font-size: 0.84rem;
+      font-weight: 800;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: transform 0.1s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.06);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: grayscale(0.3);
+    }
+
+    /* Compact Kid-Friendly Coach Line */
     .phase-coach {
-      background: rgba(250, 246, 236, 0.09);
-      border: 1px solid rgba(250, 246, 236, 0.18);
-      border-radius: 14px;
-      padding: 8px 12px;
       display: flex;
-      flex-direction: column;
-      gap: 3px;
+      align-items: center;
+      gap: 7px;
+      background: rgba(250, 246, 236, 0.08);
+      border: 1px solid rgba(250, 246, 236, 0.16);
+      border-radius: 10px;
+      padding: 5px 9px;
       min-width: 0;
     }
 
-    .phase-coach-head {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .phase-coach-title {
-      font-size: 0.92rem;
-      font-weight: 800;
-      color: var(--cream);
-    }
-
     .to-call-pill {
-      font-size: 0.74rem;
+      font-size: 0.68rem;
       font-weight: 800;
-      padding: 2px 8px;
+      padding: 2px 7px;
       border-radius: 999px;
-      background: rgba(244, 205, 115, 0.22);
+      background: rgba(244, 205, 115, 0.2);
       color: var(--brass-bright);
-      border: 1px solid rgba(244, 205, 115, 0.45);
+      border: 1px solid rgba(244, 205, 115, 0.42);
+      white-space: nowrap;
+      flex-shrink: 0;
       font-variant-numeric: tabular-nums;
     }
 
@@ -478,100 +779,264 @@
 
     .phase-coach-desc {
       margin: 0;
-      font-size: 0.8rem;
-      line-height: 1.32;
+      font-size: 0.74rem;
+      line-height: 1.25;
       color: var(--ink-light-dim);
       font-weight: 600;
+      min-width: 0;
     }
 
-    /* Dealer Action Controls */
-    .dealer-cta-wrap {
+    /* Upright Dealer Control Dock */
+    .dealer-dock {
+      background: rgba(250, 246, 236, 0.09);
+      border: 1.5px solid rgba(244, 205, 115, 0.38);
+      border-radius: 14px;
+      padding: 8px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .dock-header {
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      justify-content: flex-end;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
     }
 
-    .btn-primary {
-      display: inline-flex;
+    .dock-player {
+      display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 7px;
-      min-height: 44px;
-      padding: 9px 16px;
-      border-radius: 13px;
-      border: 1.5px solid #f7d98e;
-      background: linear-gradient(180deg, var(--brass-bright), var(--brass));
-      color: var(--brass-ink);
-      font-size: 0.92rem;
+      gap: 6px;
+      min-width: 0;
+      font-size: 0.8rem;
       font-weight: 800;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-      transition: transform 0.12s ease, filter 0.15s ease;
+      color: var(--cream);
+    }
+
+    .dock-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--sel-color);
+      border: 1.5px solid #ffffff;
+      flex-shrink: 0;
+    }
+
+    .dock-name {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .dock-meta {
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: var(--ink-light-dim);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dock-header-btns {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .dock-tiny-btn {
+      min-height: 28px;
+      padding: 3px 8px;
+      border-radius: 8px;
+      border: 1px solid rgba(250, 246, 236, 0.3);
+      background: rgba(9, 31, 21, 0.65);
+      color: var(--cream);
+      font-size: 0.7rem;
+      font-weight: 700;
       white-space: nowrap;
     }
 
-    .btn-primary:hover:not(:disabled) {
-      filter: brightness(1.06);
+    .dock-tiny-btn.is-low {
+      border-color: var(--brass-bright);
+      background: rgba(244, 205, 115, 0.24);
+      color: var(--brass-bright);
     }
 
-    .btn-primary:active:not(:disabled) {
-      transform: translateY(1px) scale(0.97);
+    .dock-tiny-btn:hover {
+      background: rgba(9, 31, 21, 0.92);
+      border-color: var(--brass-bright);
     }
 
-    .btn-primary:disabled {
-      opacity: 0.45;
+    .dock-chip-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .dock-swap-row {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
+    }
+
+    .dock-chip-btn {
+      min-height: 44px;
+      padding: 6px 4px;
+      border-radius: 11px;
+      border: 2px solid var(--brass);
+      background: var(--cream);
+      color: var(--ink-dark);
+      font-size: 0.9rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+      transition: transform 0.1s ease, background-color 0.12s ease;
+    }
+
+    .dock-chip-btn:hover:not(:disabled) {
+      background: #fff8e6;
+    }
+
+    .dock-chip-btn:active:not(:disabled) {
+      transform: translateY(1px) scale(0.96);
+    }
+
+    .dock-chip-btn:disabled {
+      opacity: 0.36;
+      border-color: rgba(250, 246, 236, 0.3);
+      background: rgba(250, 246, 236, 0.2);
+      color: var(--cream);
+      box-shadow: none;
       cursor: not-allowed;
-      filter: grayscale(0.3);
     }
 
-    /* Compact Utility Bar inside Center Band */
+    .dock-swap-btn {
+      min-height: 42px;
+      padding: 4px 2px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(250, 246, 236, 0.34);
+      background: rgba(250, 246, 236, 0.12);
+      color: var(--cream);
+      font-size: 0.74rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      line-height: 1.1;
+    }
+
+    .dock-swap-btn.is-selected {
+      background: var(--brass-bright);
+      border-color: #fff2c2;
+      color: var(--brass-ink);
+    }
+
+    .dock-swap-btn:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+    }
+
+    .dock-action-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: nowrap;
+    }
+
+    .dock-act-btn {
+      flex: 1 1 0;
+      min-width: 0;
+      min-height: 38px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(250, 246, 236, 0.32);
+      background: rgba(250, 246, 236, 0.12);
+      color: var(--cream);
+      font-size: 0.78rem;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      transition: transform 0.1s ease, background-color 0.12s ease;
+    }
+
+    .dock-act-btn:hover:not(:disabled) {
+      background: rgba(250, 246, 236, 0.22);
+    }
+
+    .dock-act-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .dock-act-btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .dock-act-btn.is-call {
+      flex: 1.4 1 0;
+      background: #e5f5ec;
+      border-color: #5cc486;
+      color: #104d2b;
+    }
+
+    .dock-act-btn.is-next {
+      flex: 1.25 1 0;
+      background: rgba(244, 205, 115, 0.22);
+      border-color: var(--brass-bright);
+      color: var(--brass-bright);
+    }
+
+    .dock-act-btn.is-win {
+      flex: 1.5 1 0;
+      background: var(--success);
+      border-color: #79d9a1;
+      color: #ffffff;
+    }
+
+    .dock-act-btn.is-fold-active {
+      background: #334239;
+      border-color: var(--brass);
+      color: var(--brass-bright);
+    }
+
+    /* Compact Utility Toolbar */
     .dealer-toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      flex-wrap: wrap;
+      gap: 4px;
       padding-top: 6px;
       border-top: 1px solid rgba(250, 246, 236, 0.13);
-    }
-
-    .toolbar-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .app-title-inline {
-      margin: 0;
-      font-family: var(--font-display);
-      font-size: 1rem;
-      font-weight: 800;
-      color: var(--cream);
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
     }
 
     .toolbar-buttons {
       display: flex;
       align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px;
+      width: 100%;
     }
 
     .btn-ghost {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      min-height: 34px;
-      padding: 5px 10px;
+      justify-content: center;
+      gap: 4px;
+      min-height: 32px;
+      padding: 4px 8px;
       border-radius: 999px;
-      border: 1.5px solid rgba(250, 246, 236, 0.28);
+      border: 1px solid rgba(250, 246, 236, 0.28);
       background: rgba(9, 31, 21, 0.56);
       color: var(--cream);
-      font-size: 0.78rem;
+      font-size: 0.72rem;
       font-weight: 700;
+      white-space: nowrap;
       transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
     }
 
@@ -580,448 +1045,49 @@
       border-color: rgba(244, 205, 115, 0.7);
     }
 
-    .btn-ghost:active:not(:disabled) {
-      transform: scale(0.96);
-    }
-
     .btn-ghost:disabled {
-      opacity: 0.4;
+      opacity: 0.38;
       cursor: not-allowed;
     }
 
     .btn-icon-only {
-      width: 34px;
-      height: 34px;
+      width: 32px;
+      height: 32px;
       padding: 0;
-      justify-content: center;
+      flex-shrink: 0;
     }
 
     .btn-icon-only svg {
-      width: 16px;
-      height: 16px;
+      width: 15px;
+      height: 15px;
       display: block;
     }
 
-    /* Player Seat Cards */
-    .player-card {
-      color-scheme: light;
-      background: var(--cream);
-      color: var(--ink-dark);
-      border-radius: var(--radius-lg);
-      border: 2.5px solid var(--cream-border);
-      box-shadow: var(--shadow-card);
-      padding: 11px 13px 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-      position: relative;
-      transition: opacity 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-
-    .player-card.is-turn {
-      border-color: var(--turn-glow);
-      box-shadow: 0 0 0 3px rgba(244, 205, 115, 0.42), var(--shadow-card);
-    }
-
-    .player-card.is-folded {
-      opacity: 0.66;
-      background: #e9e4d7;
-    }
-
-    .player-card.just-won {
-      border-color: var(--success);
-      box-shadow: 0 0 0 4px rgba(29, 122, 71, 0.42), var(--shadow-card);
-    }
-
-    .player-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .player-identity {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      min-width: 0;
-      background: transparent;
-      border: 0;
-      padding: 0;
-      text-align: left;
-      color: inherit;
-      border-radius: 10px;
-    }
-
-    .player-identity:hover .player-name {
-      text-decoration: underline;
-      text-underline-offset: 2px;
-    }
-
-    .avatar-chip {
-      width: 40px;
-      height: 40px;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      font-size: 1.35rem;
-      background: var(--player-tint);
-      border: 2.5px solid var(--player-color);
-      flex-shrink: 0;
-      position: relative;
-    }
-
-    .dealer-puck {
-      position: absolute;
-      right: -5px;
-      bottom: -4px;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: #ffffff;
-      color: #18231d;
-      border: 2px solid #18231d;
-      font-size: 0.68rem;
-      font-weight: 800;
-      display: grid;
-      place-items: center;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.28);
-    }
-
-    .player-name-wrap {
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-
-    .player-name-row {
-      display: flex;
-      align-items: center;
-      gap: 5px;
-      flex-wrap: wrap;
-    }
-
-    .player-name {
-      font-size: 1rem;
-      font-weight: 800;
-      color: var(--ink-dark);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      max-width: 125px;
-    }
-
-    .tag-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 3px;
-      font-size: 0.67rem;
-      font-weight: 800;
-      padding: 2px 6px;
-      border-radius: 999px;
-      line-height: 1.15;
-      white-space: nowrap;
-    }
-
-    .tag-kid {
-      background: #fff2cc;
-      color: #6e4500;
-      border: 1px solid #d9a73b;
-    }
-
-    .tag-turn {
-      background: #18231d;
-      color: var(--brass-bright);
-      border: 1px solid #18231d;
-    }
-
-    .tag-checked {
-      background: #e3f4ea;
-      color: #125432;
-      border: 1px solid #6ab98d;
-    }
-
-    .tag-folded {
-      background: #ded9cb;
-      color: #3f4742;
-      border: 1px solid #9ea5a0;
-    }
-
-    .tag-swap {
-      background: #e8eefc;
-      color: #1a438a;
-      border: 1px solid #7aa2eb;
-    }
-
-    .player-sub {
-      font-size: 0.74rem;
-      font-weight: 600;
-      color: var(--ink-muted);
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      flex-wrap: wrap;
-    }
-
-    .stack-block {
-      text-align: right;
-      flex-shrink: 0;
-    }
-
-    .stack-value {
-      font-family: var(--font-display);
-      font-size: clamp(1.38rem, 2.7vw, 1.78rem);
-      font-weight: 800;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-      color: var(--ink-dark);
-    }
-
-    .stack-value.is-empty {
-      color: var(--danger);
-    }
-
-    .in-pot-label {
-      margin-top: 3px;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      font-size: 0.73rem;
-      font-weight: 800;
-      color: var(--player-color);
-      background: var(--player-tint);
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .in-pot-label.zero {
-      color: var(--ink-muted);
-      background: var(--cream-soft);
-    }
-
-    /* Visual chip meter for kids */
-    .chip-meter {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      min-height: 12px;
-      padding: 3px 7px;
-      background: var(--cream-soft);
-      border-radius: 9px;
-      border: 1px solid rgba(24, 35, 29, 0.08);
-    }
-
-    .chip-dots {
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      flex-wrap: wrap;
-      flex: 1;
-    }
-
-    .chip-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--player-color);
-      border: 1.5px solid rgba(255, 255, 255, 0.85);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
-    }
-
-    .chip-dot.big {
-      width: 12px;
-      height: 12px;
-      background: #c68d21;
-      border-color: #fff6d9;
-    }
-
-    .chip-meter-note {
-      font-size: 0.7rem;
-      font-weight: 700;
-      color: var(--ink-muted);
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Bet buttons row & Phase-specific action row */
-    .bet-row {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 6px;
-    }
-
-    .chip-btn {
-      min-height: 41px;
-      border-radius: 11px;
-      border: 2px solid var(--player-color);
-      background: #ffffff;
-      color: var(--player-color);
-      font-size: 0.88rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 4px 3px;
-      box-shadow: 0 2px 0 rgba(24, 35, 29, 0.13);
-      transition: transform 0.1s ease, background-color 0.12s ease, color 0.12s ease;
-    }
-
-    .chip-btn:hover:not(:disabled) {
-      background: var(--player-color);
-      color: #ffffff;
-    }
-
-    .chip-btn:active:not(:disabled) {
-      transform: translateY(1px) scale(0.96);
-    }
-
-    .chip-btn:disabled {
-      opacity: 0.35;
-      border-color: #aeb5b0;
-      color: #5f6a63;
-      background: #f2efe6;
-      box-shadow: none;
-      cursor: not-allowed;
-    }
-
-    .chip-btn.is-selected {
-      background: var(--player-color);
-      color: #ffffff;
-    }
-
-    .phase-banner-in-card {
-      background: var(--cream-soft);
-      border: 1.5px dashed #c8bea7;
-      border-radius: 11px;
-      padding: 8px 10px;
-      font-size: 0.82rem;
-      font-weight: 700;
-      color: var(--ink-dark);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .win-quick-btn {
-      width: 100%;
-      min-height: 44px;
-      border-radius: 12px;
-      border: 2px solid #125633;
-      background: var(--success);
-      color: #ffffff;
-      font-size: 0.92rem;
-      font-weight: 800;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      box-shadow: 0 3px 8px rgba(18, 86, 51, 0.25);
-    }
-
-    .win-quick-btn:hover:not(:disabled) {
-      filter: brightness(1.07);
-    }
-
-    .win-quick-btn:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    .card-footer-actions {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
-    }
-
-    .mini-btn {
-      min-height: 33px;
-      padding: 5px 9px;
-      border-radius: 9px;
-      border: 1.5px solid #c5bda9;
-      background: var(--cream-soft);
-      color: var(--ink-dark);
-      font-size: 0.78rem;
-      font-weight: 700;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      transition: background-color 0.12s ease, transform 0.1s ease;
-    }
-
-    .mini-btn:hover:not(:disabled) {
-      background: #e5dcc7;
-    }
-
-    .mini-btn:active:not(:disabled) {
-      transform: scale(0.97);
-    }
-
-    .mini-btn:disabled {
-      opacity: 0.42;
-      cursor: not-allowed;
-    }
-
-    .mini-btn.primary-action {
-      background: var(--player-tint);
-      border-color: var(--player-color);
-      color: var(--player-color);
-      font-weight: 800;
-    }
-
-    .mini-btn.check-btn {
-      background: #e5f5ec;
-      border-color: #217a49;
-      color: #135732;
-      font-weight: 800;
-    }
-
-    .mini-btn.refill-btn {
-      background: #fff3cf;
-      border-color: #b58326;
-      color: #5c3b00;
-      font-weight: 800;
-    }
-
-    .mini-btn.fold-btn {
-      margin-left: auto;
-    }
-
-    .mini-btn.fold-btn.is-active {
-      background: #2f3b34;
-      color: var(--cream);
-      border-color: #2f3b34;
-    }
-
-    /* Quick Toast Bar */
+    /* Top Toast Region (keeps dealer dock & bottom seats unobstructed) */
     .toast-region {
       position: fixed;
       left: 50%;
-      bottom: max(16px, env(safe-area-inset-bottom));
+      top: max(8px, env(safe-area-inset-top));
       transform: translateX(-50%);
-      z-index: 40;
+      z-index: 45;
       pointer-events: none;
-      width: min(92vw, 440px);
+      width: min(92vw, 420px);
       display: flex;
       justify-content: center;
     }
 
     .toast {
-      background: #10241b;
+      background: #0d2419;
       color: var(--cream);
       border: 1.5px solid var(--brass);
       border-radius: 999px;
-      padding: 9px 16px;
-      font-size: 0.86rem;
+      padding: 7px 14px;
+      font-size: 0.8rem;
       font-weight: 700;
-      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
       opacity: 0;
-      transform: translateY(10px);
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      transform: translateY(-8px);
+      transition: opacity 0.18s ease, transform 0.18s ease;
       text-align: center;
     }
 
@@ -1072,7 +1138,7 @@
     .dialog-header h1 {
       margin: 0;
       font-family: var(--font-display);
-      font-size: 1.32rem;
+      font-size: 1.28rem;
       font-weight: 800;
       color: var(--ink-dark);
     }
@@ -1144,7 +1210,7 @@
       font-weight: 800;
     }
 
-    /* Winner picker grid */
+    /* Winner Picker */
     .winner-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1171,20 +1237,9 @@
       box-shadow: 0 0 0 2px rgba(29, 122, 71, 0.25);
     }
 
-    .winner-option .win-avatar {
-      font-size: 1.8rem;
-      line-height: 1;
-    }
-
-    .winner-option .win-status {
-      font-size: 0.76rem;
-      font-weight: 700;
-      color: var(--ink-muted);
-    }
-
-    .winner-option[aria-pressed="true"] .win-status {
-      color: #135a33;
-    }
+    .winner-option .win-avatar { font-size: 1.8rem; line-height: 1; }
+    .winner-option .win-status { font-size: 0.76rem; font-weight: 700; color: var(--ink-muted); }
+    .winner-option[aria-pressed="true"] .win-status { color: #135a33; }
 
     .payout-preview {
       background: var(--cream-soft);
@@ -1219,12 +1274,7 @@
     }
 
     /* Hand Rankings Cheat Sheet */
-    .hands-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
+    .hands-list { display: flex; flex-direction: column; gap: 8px; }
     .hand-row {
       background: #ffffff;
       border: 1.5px solid #dfd6c3;
@@ -1235,35 +1285,13 @@
       justify-content: space-between;
       gap: 10px;
     }
-
-    .hand-info {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      min-width: 0;
-    }
-
-    .hand-title {
-      font-size: 0.9rem;
-      font-weight: 800;
-      color: var(--ink-dark);
-    }
-
-    .hand-desc {
-      font-size: 0.76rem;
-      font-weight: 600;
-      color: var(--ink-muted);
-    }
-
-    .mini-cards {
-      display: flex;
-      gap: 3px;
-      flex-shrink: 0;
-    }
-
+    .hand-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .hand-title { font-size: 0.88rem; font-weight: 800; color: var(--ink-dark); }
+    .hand-desc { font-size: 0.74rem; font-weight: 600; color: var(--ink-muted); }
+    .mini-cards { display: flex; gap: 2px; flex-shrink: 0; }
     .mini-card {
-      width: 27px;
-      height: 35px;
+      width: 25px;
+      height: 33px;
       border-radius: 5px;
       background: #fffdf8;
       border: 1.5px solid #c9c0ac;
@@ -1271,49 +1299,29 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       font-weight: 800;
       line-height: 1;
       color: #18231d;
     }
+    .mini-card.red { color: #b8322c; }
 
-    .mini-card.red {
-      color: #b8322c;
-    }
-
-    /* Settings & Player editor */
-    .form-section {
-      display: flex;
-      flex-direction: column;
-      gap: 9px;
-    }
-
+    /* Settings & Player Editor */
+    .form-section { display: flex; flex-direction: column; gap: 9px; }
     .form-section h2 {
       margin: 0;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--ink-muted);
     }
-
     .field-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 9px;
     }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-
-    .field label {
-      font-size: 0.79rem;
-      font-weight: 700;
-      color: var(--ink-muted);
-    }
-
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); }
     .field input, .field select {
       min-height: 40px;
       padding: 7px 10px;
@@ -1323,7 +1331,6 @@
       color: var(--ink-dark);
       font-weight: 700;
     }
-
     .player-edit-row {
       background: #ffffff;
       border: 1.5px solid #d7ccb5;
@@ -1334,7 +1341,6 @@
       gap: 10px;
       align-items: center;
     }
-
     .avatar-cycle-btn {
       width: 42px;
       height: 42px;
@@ -1345,30 +1351,17 @@
       display: grid;
       place-items: center;
     }
-
-    .player-edit-fields {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    .player-edit-top {
-      display: flex;
-      gap: 7px;
-      align-items: center;
-    }
-
+    .player-edit-fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+    .player-edit-top { display: flex; gap: 7px; align-items: center; }
     .seat-pos-badge {
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       font-weight: 800;
-      padding: 3px 7px;
+      padding: 3px 6px;
       border-radius: 7px;
       background: var(--cream-soft);
       color: var(--ink-muted);
       white-space: nowrap;
     }
-
     .player-edit-top input[type="text"] {
       flex: 1;
       min-width: 0;
@@ -1380,16 +1373,14 @@
       color: var(--ink-dark);
       font-weight: 700;
     }
-
     .player-edit-bottom {
       display: flex;
       gap: 9px;
       align-items: center;
       flex-wrap: wrap;
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 700;
     }
-
     .player-edit-bottom select {
       min-height: 32px;
       padding: 3px 7px;
@@ -1399,7 +1390,6 @@
       color: var(--ink-dark);
       font-weight: 700;
     }
-
     .stack-input {
       width: 78px;
       min-height: 32px;
@@ -1413,42 +1403,23 @@
     }
 
     /* Standings & History */
-    .standings-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.88rem;
-    }
-
+    .standings-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
     .standings-table th, .standings-table td {
-      padding: 8px 7px;
+      padding: 8px 6px;
       text-align: left;
       border-bottom: 1px solid #dfd6c3;
       font-variant-numeric: tabular-nums;
     }
-
     .standings-table th {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--ink-muted);
     }
-
-    .standings-table td.num, .standings-table th.num {
-      text-align: right;
-    }
-
+    .standings-table td.num, .standings-table th.num { text-align: right; }
     .net-pos { color: #136339; font-weight: 800; }
     .net-neg { color: #b02a25; font-weight: 800; }
-
-    .history-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-    }
-
+    .history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
     .history-item {
       background: #ffffff;
       border: 1.5px solid #dfd6c3;
@@ -1460,20 +1431,8 @@
       gap: 10px;
       font-size: 0.86rem;
     }
-
-    .history-time {
-      font-size: 0.74rem;
-      color: var(--ink-muted);
-      font-weight: 600;
-    }
-
-    .empty-state {
-      text-align: center;
-      padding: 16px 10px;
-      color: var(--ink-muted);
-      font-weight: 600;
-      font-size: 0.9rem;
-    }
+    .history-time { font-size: 0.74rem; color: var(--ink-muted); font-weight: 600; }
+    .empty-state { text-align: center; padding: 16px 10px; color: var(--ink-muted); font-weight: 600; font-size: 0.9rem; }
 
     #confettiCanvas {
       position: fixed;
@@ -1496,38 +1455,42 @@
       border: 0;
     }
 
-    /* Responsive adjustments */
-    @media (max-width: 860px) {
-      .center-main {
-        grid-template-columns: 1fr;
-        gap: 9px;
-      }
-
-      .dealer-cta-wrap {
-        justify-content: stretch;
-      }
-
-      .dealer-cta-wrap > button {
-        flex: 1 1 auto;
-      }
+    /* Larger tablets & desktops: roomy spacing */
+    @media (min-width: 740px) {
+      .table-board { gap: 12px; }
+      .player-card { padding: 12px 14px 11px; gap: 8px; }
+      .avatar-chip { width: 38px; height: 38px; font-size: 1.35rem; }
+      .seat-name { font-size: 0.98rem; }
+      .center-table { padding: 12px 16px 12px; gap: 9px; }
+      .phase-step { flex-direction: row; gap: 5px; font-size: 0.75rem; min-height: 36px; padding: 5px 6px; }
+      .phase-coach-desc { white-space: normal; }
+      .dock-chip-btn { min-height: 46px; font-size: 0.96rem; }
+      .btn-ghost { font-size: 0.78rem; padding: 5px 11px; min-height: 34px; }
+      .btn-icon-only { width: 34px; height: 34px; padding: 0; }
+      .toolbar-buttons { justify-content: flex-end; gap: 7px; }
     }
 
-    @media (max-width: 720px) {
-      /* On very narrow phones, 4-sides gracefully collapses to across-style 2x2 */
+    /* Narrow phones (< 740px): 4-sides gracefully falls back to 2-across-2 */
+    @media (max-width: 739px) {
       .table-board[data-layout="sides"] {
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-rows: auto 1fr auto;
+        grid-template-rows: auto minmax(0, 1fr) auto;
         grid-template-areas:
           "seat0 seat1"
           "center center"
           "seat3 seat2";
       }
 
+      .table-board[data-layout="sides"] .seat-slot[data-seat="0"],
+      .table-board[data-layout="sides"] .seat-slot[data-seat="2"] {
+        max-width: none;
+      }
+
       .table-board[data-layout="sides"] .seat-slot[data-seat="1"] .player-card {
         position: static;
         left: auto;
         top: auto;
-        width: auto;
+        width: 100%;
         transform: rotate(180deg);
       }
 
@@ -1535,7 +1498,7 @@
         position: static;
         left: auto;
         top: auto;
-        width: auto;
+        width: 100%;
         transform: none;
       }
 
@@ -1543,31 +1506,43 @@
       .table-board[data-layout="sides"] .seat-slot[data-seat="1"] {
         min-height: 0;
       }
+
+      .seat-slot[data-seat] .chip-dot:nth-child(n+7) {
+        display: none;
+      }
     }
 
-    @media (max-width: 560px) {
-      .table-board[data-layout="across"] {
-        grid-template-columns: 1fr;
-        grid-template-areas:
-          "seat0"
-          "seat1"
-          "center"
-          "seat3"
-          "seat2";
-      }
-
-      .table-board[data-layout="upright"] {
-        grid-template-columns: 1fr;
-        grid-template-areas:
-          "center"
-          "seat0"
-          "seat1"
-          "seat3"
-          "seat2";
-      }
-
+    @media (max-width: 480px) {
       .field-grid {
         grid-template-columns: 1fr;
+      }
+      .dock-meta {
+        display: none;
+      }
+      .toolbar-buttons {
+        gap: 3px;
+        min-width: 0;
+      }
+      .btn-ghost {
+        min-width: 0;
+        min-height: 30px;
+        padding: 4px 5px;
+        gap: 2px;
+        font-size: 0.63rem;
+        flex: 0 1 auto;
+      }
+      .btn-icon-only {
+        width: 28px;
+        height: 28px;
+        flex: 0 0 28px;
+        padding: 0;
+      }
+      .btn-icon-only svg {
+        width: 14px;
+        height: 14px;
+      }
+      .phase-step {
+        font-size: 0.64rem;
       }
     }
 
@@ -1579,10 +1554,10 @@
     }
 
     @media (forced-colors: active) {
-      .player-card, .center-table, dialog, .chip-btn, .btn-primary, .btn-ghost, .phase-step {
+      .player-card, .center-table, dialog, .dock-chip-btn, .btn-primary, .btn-ghost, .phase-step {
         border: 2px solid ButtonText;
       }
-      .chip-dot, .pot-chip-bar {
+      .chip-dot {
         border: 2px solid CanvasText;
       }
     }
@@ -1595,57 +1570,55 @@
     <div class="seat-slot" data-seat="0" id="seatSlot0"></div>
     <div class="seat-slot" data-seat="1" id="seatSlot1"></div>
 
-    <section class="center-table" aria-label="Center pot and game phases">
-      <!-- Mirrored summary strip for players sitting across the table -->
+    <section class="center-table" aria-label="Center pot, phases, and dealer controls">
+      <!-- Mirrored summary strip facing players across the table -->
       <div class="mirror-strip" id="mirrorStrip" aria-hidden="true">
-        <div class="mirror-pot">
+        <div class="mirror-left">
           <span>POT:</span>
-          <span class="mirror-pot-val" id="mirrorPotVal">0</span>
-          <span id="mirrorToCall" style="font-size:0.74rem;opacity:0.85;"></span>
+          <span class="mirror-pot-val" id="mirrorPotVal">0 chips</span>
+          <span id="mirrorToCall" style="font-size:0.7rem;opacity:0.86;"></span>
         </div>
-        <div class="mirror-phase">
-          <span id="mirrorPhaseTitle">1. Ante</span>
-          <span class="mirror-tip" id="mirrorPhaseTip"></span>
-        </div>
+        <div class="mirror-phase" id="mirrorPhaseTitle">1. Ante Up</div>
       </div>
 
-      <!-- Interactive Phase Stepper -->
+      <!-- Zero-Overflow 6-Phase Stepper -->
       <div class="phase-stepper" id="phaseStepper" role="tablist" aria-label="Hand phases"></div>
 
-      <!-- Main Pot + Kid Coach + Dealer Next Button -->
+      <!-- Pot Readout + Primary Dealer Advance CTA -->
       <div class="center-main">
-        <div class="pot-cluster">
-          <div class="pot-visual" id="potVisual" aria-hidden="true"></div>
-          <div class="pot-numbers">
-            <span class="pot-kicker" id="roundLabel">Hand 1</span>
-            <div class="pot-amount" id="potAmount">
-              <span id="potValueText">0</span>
-              <span class="pot-unit" id="potUnitText">chips</span>
+        <div class="pot-and-cta">
+          <div class="pot-cluster">
+            <div class="pot-chip-icon" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="none">
+                <circle cx="16" cy="16" r="14" fill="#e0b354" stroke="#f7df9d" stroke-width="2"/>
+                <circle cx="16" cy="16" r="14" stroke="#271a04" stroke-width="2" stroke-dasharray="3.5 3.5" opacity="0.5"/>
+                <circle cx="16" cy="16" r="8.5" fill="#b8322c" stroke="#faf6ec" stroke-width="1.6"/>
+                <path d="M16 10.6l1.55 3.14 3.46.5-2.5 2.44.59 3.45L16 18.5l-3.1 1.63.59-3.45-2.5-2.44 3.46-.5L16 10.6z" fill="#f4cd73"/>
+              </svg>
+            </div>
+            <div class="pot-numbers">
+              <span class="pot-kicker" id="roundLabel">Hand 1 · D: Player 1</span>
+              <div class="pot-amount" id="potAmount">
+                <span id="potValueText">0</span>
+                <span class="pot-unit" id="potUnitText">chips</span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="phase-coach" id="phaseCoach">
-          <div class="phase-coach-head">
-            <span class="phase-coach-title" id="coachTitle">1. Ante Up</span>
-            <span class="to-call-pill" id="toCallPill">Waiting for antes</span>
-          </div>
-          <p class="phase-coach-desc" id="coachDesc">Everyone puts in a small ante to start the pot.</p>
-        </div>
-
-        <div class="dealer-cta-wrap">
           <button type="button" class="btn-primary" id="btnPhaseAction">Collect Ante (+5) →</button>
+        </div>
+
+        <div class="phase-coach">
+          <span class="to-call-pill" id="toCallPill">Ante: 5</span>
+          <p class="phase-coach-desc" id="coachDesc">Everyone puts a small ante in the pot before cards are dealt.</p>
         </div>
       </div>
 
-      <!-- Dealer Toolbar -->
+      <!-- Upright Dealer Control Dock -->
+      <div class="dealer-dock" id="dealerDock" aria-label="Dealer entry dock"></div>
+
+      <!-- Compact Utility Toolbar -->
       <div class="dealer-toolbar">
-        <div class="toolbar-left">
-          <h1 class="app-title-inline">
-            <span aria-hidden="true" id="brandMark">🪙</span>
-            <span>Table Pot</span>
-          </h1>
-        </div>
         <nav class="toolbar-buttons" aria-label="Dealer tools">
           <button type="button" class="btn-ghost" id="btnUndo" disabled aria-label="Undo last action">
             <span aria-hidden="true">↩</span><span>Undo</span>
@@ -1891,7 +1864,6 @@
         { id: 'upright', icon: '▤', label: 'Flat' }
       ];
 
-      // Stored internally in hundredths (1 chip = 100, $0.25 = 25)
       const STAKES_PRESETS = {
         kids:     { label: 'Small Stakes', chips: [100, 200, 500, 1000],  defaultAnte: 200, defaultStart: 5000, step: 100 },
         classic:  { label: 'Classic',      chips: [100, 500, 1000, 2500], defaultAnte: 500, defaultStart: 10000, step: 100 },
@@ -1905,7 +1877,6 @@
         dollars: { icon: '💵', singular: '',     plural: '' }
       };
 
-      // Game phase definitions for teaching kids step by step
       const GAME_MODES = {
         draw5: {
           name: '5-Card Draw',
@@ -1916,71 +1887,65 @@
               title: '1. Ante Up',
               kind: 'ante',
               tip: 'Everyone puts a small ante in the pot before cards are dealt.',
-              shortTip: 'Put ante in pot',
               cta: (s) => `Collect Ante (+${formatAmount(s.settings.ante, { compact: true })}) →`
             },
             {
               id: 'deal',
-              short: 'Deal 5',
+              short: 'Deal',
               title: '2. Deal 5 Cards',
               kind: 'deal',
-              tip: 'Dealer deals 5 secret cards to each player clockwise, starting left of the Dealer (D).',
-              shortTip: 'Deal 5 secret cards each',
-              cta: () => 'Cards Dealt → First Bet'
+              tip: 'Deal 5 secret cards clockwise starting left of Dealer (D).',
+              cta: () => 'Cards Dealt →'
             },
             {
               id: 'bet1',
-              short: 'First Bet',
-              title: '3. First Betting Round',
+              short: 'Bet 1',
+              title: '3. First Bet',
               kind: 'bet',
-              tip: 'Start left of Dealer: Check (free), Call the bet, Raise with chips, or Fold.',
-              shortTip: 'Check, Call, Raise, or Fold',
-              cta: () => 'Next: Draw / Swap →'
+              tip: 'Start left of Dealer: Check, Call, Raise, or Fold.',
+              cta: () => 'Next: Draw →'
             },
             {
               id: 'draw',
               short: 'Draw',
-              title: '4. Draw / Swap Cards',
+              title: '4. Draw / Swap',
               kind: 'draw',
-              tip: 'Tap how many cards you want to trade (0 = Keep All, up to 3, or 4 with an Ace). Dealer deals new ones!',
-              shortTip: 'Pick 0–3 cards to swap',
-              cta: () => 'Done Swapping → Final Bet'
+              tip: 'Record how many cards each player trades (0 = Keep 5, up to 4 with Ace).',
+              cta: () => 'Final Bet →'
             },
             {
               id: 'bet2',
-              short: 'Final Bet',
-              title: '5. Final Betting Round',
+              short: 'Bet 2',
+              title: '5. Final Bet',
               kind: 'bet',
-              tip: 'Look at your new hand! Check, Call, Raise, or Fold before cards are revealed.',
-              shortTip: 'Final round of betting',
-              cta: () => 'Go to Showdown 🏆'
+              tip: 'Last round of betting! Check, Call, Raise, or Fold.',
+              cta: () => 'Showdown 🏆'
             },
             {
               id: 'showdown',
-              short: 'Showdown',
+              short: 'Show',
               title: '6. Showdown!',
               kind: 'showdown',
-              tip: 'Flip your 5 cards! Best poker hand wins the pot — tap the winner or Split Pot.',
-              shortTip: 'Flip cards — best hand wins!',
-              cta: () => 'Award / Split Pot 🏆'
+              tip: 'Flip cards! Best 5-card poker hand wins the pot.',
+              cta: () => 'Award / Split 🏆'
             }
           ]
         },
         holdem: {
           name: "Texas Hold'em",
           phases: [
-            { id: 'ante', short: 'Ante', title: '1. Ante / Blinds', kind: 'ante', tip: 'Put in the starting chips before dealing 2 secret hole cards.', shortTip: 'Ante up', cta: (s) => `Collect Ante (+${formatAmount(s.settings.ante, { compact: true })}) →` },
-            { id: 'preflop', short: 'Pre-Flop', title: '2. Deal 2 & Pre-Flop Bet', kind: 'bet', tip: 'Deal 2 secret cards each. Check, Call, Raise, or Fold.', shortTip: '2 secret cards — bet!', cta: () => 'Deal the Flop (3 Cards) →' },
-            { id: 'flop', short: 'Flop', title: '3. The Flop (3 Cards)', kind: 'bet', tip: 'Flip 3 shared community cards face-up in the middle, then bet.', shortTip: '3 shared cards face up', cta: () => 'Deal the Turn (4th) →' },
-            { id: 'turn', short: 'Turn', title: '4. The Turn (4th Card)', kind: 'bet', tip: 'Flip the 4th shared card in the middle, then bet or check.', shortTip: '4th shared card face up', cta: () => 'Deal the River (5th) →' },
-            { id: 'river', short: 'River', title: '5. The River (5th Card)', kind: 'bet', tip: 'Flip the 5th and final shared card! Last chance to bet.', shortTip: '5th & final shared card', cta: () => 'Go to Showdown 🏆' },
-            { id: 'showdown', short: 'Showdown', title: '6. Showdown!', kind: 'showdown', tip: 'Make the best 5-card hand from your 2 cards + the 5 middle cards!', shortTip: 'Best 5-card hand wins!', cta: () => 'Award / Split Pot 🏆' }
+            { id: 'ante', short: 'Ante', title: '1. Ante / Blinds', kind: 'ante', tip: 'Put in starting chips before dealing 2 secret cards.', cta: (s) => `Collect Ante (+${formatAmount(s.settings.ante, { compact: true })}) →` },
+            { id: 'preflop', short: 'Pre', title: '2. Pre-Flop Bet', kind: 'bet', tip: 'Deal 2 secret cards each. Check, Call, Raise, or Fold.', cta: () => 'Flop (3) →' },
+            { id: 'flop', short: 'Flop', title: '3. The Flop', kind: 'bet', tip: 'Flip 3 shared cards in the middle, then bet.', cta: () => 'Turn (4th) →' },
+            { id: 'turn', short: 'Turn', title: '4. The Turn', kind: 'bet', tip: 'Flip the 4th shared card, then bet or check.', cta: () => 'River (5th) →' },
+            { id: 'river', short: 'River', title: '5. The River', kind: 'bet', tip: 'Flip the 5th shared card! Final betting round.', cta: () => 'Showdown 🏆' },
+            { id: 'showdown', short: 'Show', title: '6. Showdown!', kind: 'showdown', tip: 'Best 5-card hand from your 2 + 5 shared cards wins!', cta: () => 'Award / Split 🏆' }
           ]
         },
         free: {
           name: 'Free Play',
           phases: [
-            { id: 'open', short: 'Open Pot', title: 'Open Betting', kind: 'bet', tip: 'Tap chips on any seat to add to the pot, or award when ready.', shortTip: 'Tap chips to bet', cta: () => 'Award / Split Pot 🏆' }
+            { id: 'open', short: 'Open Pot', title: 'Open Betting', kind: 'bet', tip: 'Tap any seat to select, then add chips from the dealer dock.', cta: () => 'Award / Split 🏆' }
           ]
         }
       };
@@ -2011,10 +1976,9 @@
           },
           round: 1,
           phaseIndex: 0,
-          dealerIndex: 3, // Seat 3 (Bottom-Left, upright side) starts as Dealer
+          dealerIndex: 3, // Seat 3 (Bottom-Left) starts as Dealer
           turnIndex: 0,   // Left of Dealer (Seat 0) acts first
           pot: 0,
-          // Clockwise seats: 0 = Top-Left, 1 = Top-Right, 2 = Bottom-Right, 3 = Bottom-Left
           players: [
             { id: 'p0', name: 'Kid 1',    avatar: '🦖', color: 'crimson', isKid: true,  stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, acted: false, swapCount: null, folded: false, wins: 0 },
             { id: 'p1', name: 'Kid 2',    avatar: '🦊', color: 'amber',   isKid: true,  stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, acted: false, swapCount: null, folded: false, wins: 0 },
@@ -2026,6 +1990,7 @@
       }
 
       let state = loadState();
+      let selectedSeat = state.turnIndex;
       let undoStack = [];
       let selectedWinners = new Set();
       let toastTimer = null;
@@ -2038,23 +2003,20 @@
       const potValueText = $('potValueText');
       const potUnitText = $('potUnitText');
       const potAmountEl = $('potAmount');
-      const potVisual = $('potVisual');
       const roundLabel = $('roundLabel');
-      const coachTitle = $('coachTitle');
       const coachDesc = $('coachDesc');
       const toCallPill = $('toCallPill');
       const btnPhaseAction = $('btnPhaseAction');
+      const dealerDock = $('dealerDock');
       const mirrorPotVal = $('mirrorPotVal');
       const mirrorToCall = $('mirrorToCall');
       const mirrorPhaseTitle = $('mirrorPhaseTitle');
-      const mirrorPhaseTip = $('mirrorPhaseTip');
       const btnUndo = $('btnUndo');
       const btnLayout = $('btnLayout');
       const layoutIcon = $('layoutIcon');
       const layoutLabel = $('layoutLabel');
       const btnSound = $('btnSound');
       const soundIcon = $('soundIcon');
-      const brandMark = $('brandMark');
       const toastEl = $('toastEl');
       const liveAnnouncer = $('liveAnnouncer');
 
@@ -2114,7 +2076,7 @@
       }
 
       function pushUndo(label) {
-        undoStack.push({ snapshot: JSON.parse(JSON.stringify(state)), label });
+        undoStack.push({ snapshot: JSON.parse(JSON.stringify(state)), selectedSeat, label });
         if (undoStack.length > MAX_UNDO) undoStack.shift();
       }
 
@@ -2169,11 +2131,11 @@
         return state.players.filter((p) => !p.folded);
       }
 
-      function findNextTurnFrom(startIndex, { includeStart = false } = {}) {
-        for (let offset = includeStart ? 0 : 1; offset <= 4; offset++) {
+      function findNextSeat(startIndex, { allowZeroStack = false } = {}) {
+        for (let offset = 1; offset <= 4; offset++) {
           const idx = (startIndex + offset) % 4;
           const p = state.players[idx];
-          if (!p.folded && p.stack > 0) return idx;
+          if (!p.folded && (allowZeroStack || p.stack > 0)) return idx;
         }
         return startIndex;
       }
@@ -2320,7 +2282,7 @@
         toastEl.classList.add('show');
         liveAnnouncer.textContent = msg;
         clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
       }
 
       function pulsePot() {
@@ -2329,32 +2291,28 @@
         potAmountEl.classList.add('pop');
       }
 
-      // Phase transition helper
+      // Phase Transitions
       function goToPhase(nextIndex, { silent = false } = {}) {
         const phases = getPhases();
         const clamped = Math.max(0, Math.min(phases.length - 1, nextIndex));
         const nextPhase = phases[clamped];
 
-        if (!silent) {
-          pushUndo(`Move to ${nextPhase.title}`);
-        }
+        if (!silent) pushUndo(`Move to ${nextPhase.title}`);
         state.phaseIndex = clamped;
 
-        // Reset per-phase betting or draw flags cleanly when entering a phase
         if (nextPhase.kind === 'bet') {
           for (const p of state.players) {
             p.phaseBet = 0;
             p.acted = false;
           }
-          state.turnIndex = findNextTurnFrom(state.dealerIndex);
+          state.turnIndex = findNextSeat(state.dealerIndex);
         } else if (nextPhase.kind === 'draw') {
-          for (const p of state.players) {
-            p.swapCount = null;
-          }
-          state.turnIndex = findNextTurnFrom(state.dealerIndex);
-        } else if (nextPhase.kind === 'deal') {
-          state.turnIndex = findNextTurnFrom(state.dealerIndex);
+          for (const p of state.players) p.swapCount = null;
+          state.turnIndex = findNextSeat(state.dealerIndex, { allowZeroStack: true });
+        } else {
+          state.turnIndex = findNextSeat(state.dealerIndex, { allowZeroStack: true });
         }
+        selectedSeat = state.turnIndex;
 
         saveState();
         if (!silent) {
@@ -2368,7 +2326,6 @@
         const phase = getCurrentPhase();
         const active = getActivePlayers();
 
-        // If only 1 player remains and pot has chips, award right away
         if (active.length === 1 && state.pot > 0 && phase.kind !== 'ante') {
           openAwardDialog();
           return;
@@ -2378,10 +2335,10 @@
           const ante = state.settings.ante;
           const eligible = state.players.filter((p) => !p.folded && p.stack > 0);
           if (eligible.length === 0) {
-            showToast('No players have chips left — tap Refill on a seat.');
+            showToast('No players have chips — tap Refill!');
             return;
           }
-          pushUndo(`Collect ante (${formatWithUnit(ante)}) & advance`);
+          pushUndo(`Collect ante (${formatWithUnit(ante)})`);
           let collected = 0;
           for (const p of eligible) {
             const put = Math.min(ante, p.stack);
@@ -2390,7 +2347,6 @@
             state.pot += put;
             collected += put;
           }
-          // Advance directly to Deal 5 (or Pre-Flop)
           const phases = getPhases();
           state.phaseIndex = Math.min(1, phases.length - 1);
           for (const p of state.players) {
@@ -2398,12 +2354,13 @@
             p.acted = false;
             p.swapCount = null;
           }
-          state.turnIndex = findNextTurnFrom(state.dealerIndex);
+          state.turnIndex = findNextSeat(state.dealerIndex);
+          selectedSeat = state.turnIndex;
           saveState();
           playTone('phase');
           render();
           pulsePot();
-          showToast(`Collected ${formatWithUnit(collected)} in antes — now ${getCurrentPhase().short}!`);
+          showToast(`Ante ${formatWithUnit(collected)} in — ${getCurrentPhase().short}!`);
           return;
         }
 
@@ -2411,7 +2368,6 @@
           if (state.pot > 0) {
             openAwardDialog();
           } else {
-            // Start next hand cleanly if pot is 0
             pushUndo('Start next hand');
             startNextHand(0);
             showToast(`Hand ${state.round} started!`);
@@ -2422,46 +2378,55 @@
         goToPhase(state.phaseIndex + 1);
       }
 
-      // Player betting & draw actions
-      function placeBet(seatIdx, amount) {
+      // Dealer Actions for the Selected Seat
+      function placeBet(seatIdx, amount, { advance = false } = {}) {
         const player = state.players[seatIdx];
         if (!player || player.folded) return;
         const actual = Math.min(amount, player.stack);
         if (actual <= 0) {
-          showToast(`${player.name} is out of chips — tap + Refill!`);
+          showToast(`${player.name} is out of chips — tap Refill!`);
           return;
         }
-
         const prevHigh = getHighestPhaseBet();
-        pushUndo(`${player.name} bet ${formatWithUnit(actual)}`);
+        pushUndo(`${player.name} +${formatWithUnit(actual)}`);
         player.stack -= actual;
         player.handBet += actual;
         player.phaseBet += actual;
         player.acted = true;
         state.pot += actual;
 
-        // If this raised the bet, others who haven't folded need to respond
         if (player.phaseBet > prevHigh) {
           for (const p of state.players) {
-            if (p.id !== player.id && !p.folded && p.stack > 0) {
-              p.acted = false;
-            }
+            if (p.id !== player.id && !p.folded && p.stack > 0) p.acted = false;
           }
         }
-        state.turnIndex = findNextTurnFrom(seatIdx);
+        if (advance) {
+          const next = findNextSeat(seatIdx);
+          state.turnIndex = next;
+          selectedSeat = next;
+        }
         saveState();
         playTone('chip');
         render();
         pulsePot();
       }
 
+      function advanceSelection() {
+        const phase = getCurrentPhase();
+        const next = findNextSeat(selectedSeat, { allowZeroStack: phase.kind === 'draw' || phase.kind === 'ante' });
+        state.turnIndex = next;
+        selectedSeat = next;
+        render();
+      }
+
       function checkTurn(seatIdx) {
         const player = state.players[seatIdx];
-        if (!player || player.folded) return;
-        if (getHighestPhaseBet() > player.phaseBet) return;
+        if (!player || player.folded || getHighestPhaseBet() > player.phaseBet) return;
         pushUndo(`${player.name} checked`);
         player.acted = true;
-        state.turnIndex = findNextTurnFrom(seatIdx);
+        const next = findNextSeat(seatIdx);
+        state.turnIndex = next;
+        selectedSeat = next;
         saveState();
         playTone('check');
         render();
@@ -2482,16 +2447,14 @@
         player.phaseBet += actual;
         player.acted = true;
         state.pot += actual;
-        state.turnIndex = findNextTurnFrom(seatIdx);
+        const next = findNextSeat(seatIdx);
+        state.turnIndex = next;
+        selectedSeat = next;
         saveState();
         playTone('chip');
         render();
         pulsePot();
-        if (actual < diff) {
-          showToast(`${player.name} went All-In with ${formatWithUnit(actual)}!`);
-        } else {
-          showToast(`${player.name} called ${formatWithUnit(actual)}`);
-        }
+        showToast(actual < diff ? `${player.name} All-In (${formatWithUnit(actual)})!` : `${player.name} called ${formatWithUnit(actual)}`);
       }
 
       function goAllIn(seatIdx) {
@@ -2499,7 +2462,7 @@
         if (!player || player.folded || player.stack <= 0) return;
         const amount = player.stack;
         const prevHigh = getHighestPhaseBet();
-        pushUndo(`${player.name} All-In (${formatWithUnit(amount)})`);
+        pushUndo(`${player.name} All-In`);
         player.stack = 0;
         player.handBet += amount;
         player.phaseBet += amount;
@@ -2510,7 +2473,9 @@
             if (p.id !== player.id && !p.folded && p.stack > 0) p.acted = false;
           }
         }
-        state.turnIndex = findNextTurnFrom(seatIdx);
+        const next = findNextSeat(seatIdx);
+        state.turnIndex = next;
+        selectedSeat = next;
         saveState();
         playTone('phase');
         render();
@@ -2523,11 +2488,13 @@
         if (!player || player.folded) return;
         pushUndo(`${player.name} swap ${count}`);
         player.swapCount = count;
-        state.turnIndex = findNextTurnFrom(seatIdx);
+        const next = findNextSeat(seatIdx, { allowZeroStack: true });
+        state.turnIndex = next;
+        selectedSeat = next;
         saveState();
         playTone('check');
         render();
-        showToast(count === 0 ? `${player.name} stands pat (keeps all 5!)` : `${player.name} wants ${count} new card${count === 1 ? '' : 's'}`);
+        showToast(count === 0 ? `${player.name} keeps all 5!` : `${player.name}: swap ${count} card${count === 1 ? '' : 's'}`);
       }
 
       function toggleFold(seatIdx) {
@@ -2535,15 +2502,17 @@
         if (!player) return;
         pushUndo(`${player.name} ${player.folded ? 'back in' : 'folded'}`);
         player.folded = !player.folded;
-        if (player.folded && state.turnIndex === seatIdx) {
-          state.turnIndex = findNextTurnFrom(seatIdx);
+        if (player.folded) {
+          const next = findNextSeat(seatIdx, { allowZeroStack: getCurrentPhase().kind === 'draw' });
+          state.turnIndex = next;
+          selectedSeat = next;
         }
         saveState();
         playTone('check');
         render();
         const active = getActivePlayers();
         if (player.folded && active.length === 1 && state.pot > 0) {
-          showToast(`${active[0].name} is the last player in — ready to win the pot!`);
+          showToast(`${active[0].name} is last player in — ready to win!`);
         } else {
           showToast(player.folded ? `${player.name} folded` : `${player.name} is back in`);
         }
@@ -2568,13 +2537,15 @@
         state.round += 1;
         state.dealerIndex = (state.dealerIndex + 1) % 4;
         state.phaseIndex = 0;
-        state.turnIndex = findNextTurnFrom(state.dealerIndex);
+        state.turnIndex = findNextSeat(state.dealerIndex);
+        selectedSeat = state.turnIndex;
       }
 
       function undoLastAction() {
         if (undoStack.length === 0) return;
         const last = undoStack.pop();
         state = last.snapshot;
+        selectedSeat = typeof last.selectedSeat === 'number' ? last.selectedSeat : state.turnIndex;
         lastWonIds.clear();
         saveState();
         playTone('undo');
@@ -2610,11 +2581,12 @@
         }
         state.pot = Math.max(0, state.pot - returned);
         state.phaseIndex = 0;
+        selectedSeat = findNextSeat(state.dealerIndex);
         saveState();
         playTone('undo');
         settingsDialog.close();
         render();
-        showToast('Returned all chips from this hand back to players.');
+        showToast('Returned all chips to players.');
       }
 
       function refillPlayer(playerId, amount) {
@@ -2649,14 +2621,12 @@
       }
 
       function computePayout() {
-        const ids = Array.from(selectedWinners);
-        const count = ids.length;
+        const count = selectedWinners.size;
         if (count === 0) return { count: 0, each: 0, remainder: 0 };
         const step = getActivePreset().step;
         const totalUnits = Math.floor(state.pot / step);
         const each = Math.floor(totalUnits / count) * step;
-        const remainder = state.pot - each * count;
-        return { count, each, remainder };
+        return { count, each, remainder: state.pot - each * count };
       }
 
       function renderAwardDialog() {
@@ -2721,8 +2691,7 @@
         const potTotal = state.pot;
         const keepRem = $('keepRemainderCheck').checked;
 
-        pushUndo(`Hand ${state.round} pot (${formatWithUnit(potTotal)}) to ${names.join(' & ')}`);
-
+        pushUndo(`Hand ${state.round} pot to ${names.join(' & ')}`);
         winnerPlayers.forEach((p, idx) => {
           let gain = payout.each;
           if (payout.remainder > 0 && !keepRem && idx === 0) gain += payout.remainder;
@@ -2750,7 +2719,7 @@
         render();
         showToast(
           winnerPlayers.length === 1
-            ? `🏆 ${names[0]} won ${formatWithUnit(potTotal)}! Dealer passes to ${state.players[state.dealerIndex].name}.`
+            ? `🏆 ${names[0]} won ${formatWithUnit(potTotal)}! D → ${state.players[state.dealerIndex].name}`
             : `🏆 ${names.join(' & ')} split ${formatWithUnit(potTotal - carryover)}!`
         );
         setTimeout(() => { lastWonIds.clear(); }, 1200);
@@ -2871,7 +2840,6 @@
           avatarBtn.dataset.avatar = p.avatar;
           avatarBtn.textContent = p.avatar;
           avatarBtn.setAttribute('aria-label', `Change avatar for ${p.name}`);
-          avatarBtn.title = 'Tap to cycle avatar';
           avatarBtn.addEventListener('click', () => {
             const cur = AVATARS.indexOf(avatarBtn.dataset.avatar);
             const next = AVATARS[(cur + 1) % AVATARS.length];
@@ -2881,7 +2849,6 @@
 
           const fields = document.createElement('div');
           fields.className = 'player-edit-fields';
-
           const colorOpts = COLOR_THEMES.map((c) =>
             `<option value="${c.id}" ${c.id === p.color ? 'selected' : ''}>${c.label}</option>`
           ).join('');
@@ -2933,6 +2900,7 @@
 
         if (prevMode !== state.settings.gameMode) {
           state.phaseIndex = 0;
+          selectedSeat = state.turnIndex;
         }
 
         const rows = settingsDialog.querySelectorAll('.player-edit-row');
@@ -2974,7 +2942,8 @@
           p.folded = false;
           p.wins = 0;
         }
-        state.turnIndex = findNextTurnFrom(state.dealerIndex);
+        state.turnIndex = findNextSeat(state.dealerIndex);
+        selectedSeat = state.turnIndex;
         saveState();
         resetDialog.close();
         settingsDialog.close();
@@ -2986,25 +2955,96 @@
       function renderChipDots(stackUnits100) {
         const start = Math.max(100, state.settings.startingStack);
         const ratio = Math.min(stackUnits100 / start, 2);
-        const dotCount = stackUnits100 <= 0 ? 0 : Math.max(1, Math.min(10, Math.round(ratio * 7)));
-        if (dotCount === 0) {
-          return '<span style="font-size:0.72rem;font-weight:700;color:var(--danger);">Empty — tap Refill</span>';
-        }
+        const dotCount = stackUnits100 <= 0 ? 0 : Math.max(1, Math.min(8, Math.round(ratio * 6)));
         let html = '';
         for (let i = 0; i < dotCount; i++) {
-          html += `<span class="chip-dot${i >= 7 ? ' big' : ''}"></span>`;
+          html += `<span class="chip-dot${i >= 6 ? ' big' : ''}"></span>`;
         }
         return html;
       }
 
-      function renderPotVisual() {
-        if (state.pot <= 0) {
-          potVisual.innerHTML = `<span class="pot-empty-dot">${CURRENCY_META[state.settings.currency].icon}</span>`;
-          return;
+      function renderDealerDock(phase, preset, highestPhaseBet) {
+        const p = state.players[selectedSeat];
+        const theme = getColorTheme(p.color);
+        const toCall = Math.max(0, highestPhaseBet - p.phaseBet);
+        const isLow = p.stack <= state.settings.ante * 2;
+
+        dealerDock.style.setProperty('--sel-color', theme.hex);
+
+        const headerHtml = `
+          <div class="dock-header">
+            <div class="dock-player">
+              <span class="dock-dot" aria-hidden="true"></span>
+              <span aria-hidden="true">${p.avatar}</span>
+              <span class="dock-name">${escapeHtml(p.name)}</span>
+              <span class="dock-meta">· Stack ${formatAmount(p.stack)} · In pot ${formatAmount(p.handBet)}</span>
+            </div>
+            <div class="dock-header-btns">
+              <button type="button" class="dock-tiny-btn${isLow ? ' is-low' : ''}" data-dock-action="refill" data-player="${p.id}">+ Refill</button>
+              <button type="button" class="dock-tiny-btn" data-dock-action="edit" data-seat="${selectedSeat}">Edit</button>
+            </div>
+          </div>
+        `;
+
+        let controlsHtml = '';
+        if (phase.kind === 'draw') {
+          controlsHtml = `
+            <div class="dock-swap-row" role="group" aria-label="Swap cards for ${escapeAttr(p.name)}">
+              ${[0, 1, 2, 3, 4].map((n) => `
+                <button type="button" class="dock-swap-btn${p.swapCount === n ? ' is-selected' : ''}" data-dock-action="swap" data-count="${n}" ${p.folded ? 'disabled' : ''}>
+                  ${n === 0 ? 'Keep 5' : `Swap ${n}`}
+                </button>
+              `).join('')}
+            </div>
+            <div class="dock-action-row">
+              <button type="button" class="dock-act-btn is-next" data-dock-action="next">Next Seat →</button>
+              <button type="button" class="dock-act-btn${p.folded ? ' is-fold-active' : ''}" data-dock-action="fold" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>
+            </div>
+          `;
+        } else if (phase.kind === 'showdown') {
+          controlsHtml = `
+            <div class="dock-action-row">
+              <button type="button" class="dock-act-btn is-win" data-dock-action="quickwin" ${state.pot <= 0 ? 'disabled' : ''}>
+                🏆 ${escapeHtml(p.name)} Wins (${formatWithUnit(state.pot)})
+              </button>
+              <button type="button" class="dock-act-btn is-next" data-dock-action="split" ${state.pot <= 0 ? 'disabled' : ''}>
+                Split / Pick
+              </button>
+            </div>
+          `;
+        } else {
+          // Betting, Ante, Deal, or Open Pot
+          const chipBtns = preset.chips.map((amt) => {
+            const disabled = p.folded || p.stack <= 0;
+            return `<button type="button" class="dock-chip-btn" data-dock-action="bet" data-amount="${amt}" ${disabled ? 'disabled' : ''} aria-label="Add ${formatWithUnit(amt)} for ${escapeAttr(p.name)}">+${formatAmount(amt, { compact: true })}</button>`;
+          }).join('');
+
+          let leadBtn = '';
+          if (phase.kind === 'bet' && !p.folded) {
+            if (toCall > 0 && p.stack > 0) {
+              leadBtn = `<button type="button" class="dock-act-btn is-call" data-dock-action="call">Call +${formatAmount(Math.min(toCall, p.stack), { compact: true })}</button>`;
+            } else if (toCall === 0 && !p.acted) {
+              leadBtn = `<button type="button" class="dock-act-btn is-call" data-dock-action="check">Check</button>`;
+            } else {
+              leadBtn = `<button type="button" class="dock-act-btn is-next" data-dock-action="next">Next Seat →</button>`;
+            }
+          } else if (phase.kind === 'ante' && !p.folded && p.stack > 0) {
+            leadBtn = `<button type="button" class="dock-act-btn is-call" data-dock-action="ante1">+ Ante (${formatAmount(state.settings.ante, { compact: true })})</button>`;
+          } else {
+            leadBtn = `<button type="button" class="dock-act-btn is-next" data-dock-action="next">Next Seat →</button>`;
+          }
+
+          controlsHtml = `
+            <div class="dock-chip-row" role="group" aria-label="Add chips for ${escapeAttr(p.name)}">${chipBtns}</div>
+            <div class="dock-action-row">
+              ${leadBtn}
+              <button type="button" class="dock-act-btn" data-dock-action="allin" ${p.folded || p.stack <= 0 ? 'disabled' : ''}>All-In</button>
+              <button type="button" class="dock-act-btn${p.folded ? ' is-fold-active' : ''}" data-dock-action="fold" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>
+            </div>
+          `;
         }
-        const ante = Math.max(100, state.settings.ante);
-        const bars = Math.max(1, Math.min(5, Math.ceil(state.pot / (ante * 2))));
-        potVisual.innerHTML = Array.from({ length: bars }, () => '<span class="pot-chip-bar"></span>').join('');
+
+        dealerDock.innerHTML = headerHtml + controlsHtml;
       }
 
       // Main Render
@@ -3017,10 +3057,10 @@
         const activePlayers = getActivePlayers();
         const layoutMeta = LAYOUT_CYCLE.find((l) => l.id === state.settings.layout) || LAYOUT_CYCLE[0];
 
+        selectedSeat = ((selectedSeat % 4) + 4) % 4;
         tableBoard.dataset.layout = layoutMeta.id;
         layoutIcon.textContent = layoutMeta.icon;
         layoutLabel.textContent = layoutMeta.label;
-        brandMark.textContent = meta.icon;
 
         btnUndo.disabled = undoStack.length === 0;
         btnSound.setAttribute('aria-pressed', String(state.settings.sound));
@@ -3028,63 +3068,60 @@
           ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
           : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
 
-        // Render Phase Stepper
+        // Phase Stepper
+        phaseStepper.classList.toggle('single', phases.length === 1);
         phaseStepper.innerHTML = phases.map((ph, idx) => {
           const cls = idx < state.phaseIndex ? 'is-done' : (idx === state.phaseIndex ? 'is-current' : '');
           return `
             <button type="button" class="phase-step ${cls}" data-phase-idx="${idx}" role="tab" aria-selected="${idx === state.phaseIndex}">
               <span class="phase-num">${idx < state.phaseIndex ? '✓' : idx + 1}</span>
-              <span>${ph.short}</span>
+              <span class="phase-step-label">${ph.short}</span>
             </button>
           `;
         }).join('');
 
-        // Pot & Phase Coach
+        // Pot & Coach
         roundLabel.textContent = `Hand ${state.round} · D: ${state.players[state.dealerIndex].name}`;
         potValueText.textContent = formatAmount(state.pot);
         potUnitText.textContent = state.settings.currency === 'dollars'
           ? ''
           : (state.pot === 100 ? meta.singular : meta.plural);
-        renderPotVisual();
-
-        coachTitle.textContent = phase.title;
         coachDesc.textContent = phase.tip;
 
-        // Status pill & main Dealer CTA
         const onlyOneLeft = activePlayers.length === 1 && state.pot > 0 && phase.kind !== 'ante';
         const bettingDone = phase.kind === 'bet' && isBettingRoundComplete();
         const drawDone = phase.kind === 'draw' && isDrawRoundComplete();
 
         toCallPill.classList.remove('is-ready');
         if (onlyOneLeft) {
-          toCallPill.textContent = `${activePlayers[0].name} wins by fold!`;
+          toCallPill.textContent = `${activePlayers[0].name} wins!`;
           toCallPill.classList.add('is-ready');
         } else if (phase.kind === 'ante') {
-          toCallPill.textContent = `Ante: ${formatWithUnit(state.settings.ante)}`;
+          toCallPill.textContent = `Ante: ${formatAmount(state.settings.ante, { compact: true })}`;
         } else if (phase.kind === 'deal') {
-          toCallPill.textContent = `Dealer: ${state.players[state.dealerIndex].avatar} ${state.players[state.dealerIndex].name}`;
+          toCallPill.textContent = `D: ${state.players[state.dealerIndex].name}`;
         } else if (phase.kind === 'bet') {
           if (bettingDone) {
-            toCallPill.textContent = '✓ All bets matched!';
+            toCallPill.textContent = '✓ All matched!';
             toCallPill.classList.add('is-ready');
           } else if (highestPhaseBet > 0) {
-            toCallPill.textContent = `To call: ${formatWithUnit(highestPhaseBet)}`;
+            toCallPill.textContent = `To call: ${formatAmount(highestPhaseBet, { compact: true })}`;
           } else {
             toCallPill.textContent = `${state.players[state.turnIndex].name}'s turn`;
           }
         } else if (phase.kind === 'draw') {
           if (drawDone) {
-            toCallPill.textContent = '✓ Everyone picked swaps!';
+            toCallPill.textContent = '✓ All swaps picked!';
             toCallPill.classList.add('is-ready');
           } else {
-            toCallPill.textContent = `${state.players[state.turnIndex].name}'s turn to swap`;
+            toCallPill.textContent = `${state.players[state.turnIndex].name} swaps`;
           }
         } else {
-          toCallPill.textContent = state.pot > 0 ? 'Tap winner or Award Pot' : 'Ready for next hand';
+          toCallPill.textContent = state.pot > 0 ? 'Pick winner' : 'Ready';
         }
 
         if (onlyOneLeft) {
-          btnPhaseAction.textContent = `Award Pot to ${activePlayers[0].name} 🏆`;
+          btnPhaseAction.textContent = `Award ${activePlayers[0].name} 🏆`;
           btnPhaseAction.disabled = false;
         } else if (phase.kind === 'showdown' && state.pot === 0) {
           btnPhaseAction.textContent = `Start Hand ${state.round + 1} →`;
@@ -3094,133 +3131,76 @@
           btnPhaseAction.disabled = (phase.kind === 'ante' && !state.players.some((p) => !p.folded && p.stack > 0));
         }
 
-        // Update mirrored across-the-table strip
+        // Mirrored strip facing across the table
         mirrorPotVal.textContent = formatWithUnit(state.pot);
         mirrorToCall.textContent = (phase.kind === 'bet' && highestPhaseBet > 0)
           ? `· Call ${formatAmount(highestPhaseBet)}`
           : `· Hand ${state.round}`;
         mirrorPhaseTitle.textContent = phase.title;
-        mirrorPhaseTip.textContent = `— ${phase.shortTip}`;
 
-        // Render all 4 player seat cards
+        // Render Display-First Seat Cards
         state.players.forEach((p, idx) => {
           const slot = $(`seatSlot${idx}`);
           const theme = getColorTheme(p.color);
           const isDealer = idx === state.dealerIndex;
-          const isTurn = (phase.kind === 'bet' || phase.kind === 'draw')
-            && !p.folded
-            && !(phase.kind === 'bet' && bettingDone)
-            && !(phase.kind === 'draw' && drawDone)
-            && idx === state.turnIndex;
+          const isSelected = idx === selectedSeat;
           const toCall = Math.max(0, highestPhaseBet - p.phaseBet);
-          const isLow = p.stack <= state.settings.ante * 2;
           const justWon = lastWonIds.has(p.id);
 
-          const tagsHtml = [
-            p.isKid ? '<span class="tag-pill tag-kid"><span aria-hidden="true">★</span> Kid</span>' : '',
-            isTurn ? '<span class="tag-pill tag-turn">Your Turn</span>' : '',
-            (phase.kind === 'bet' && !p.folded && p.acted && toCall === 0) ? '<span class="tag-pill tag-checked">✓ Ready</span>' : '',
-            (phase.kind === 'draw' && !p.folded && p.swapCount !== null) ? `<span class="tag-pill tag-swap">${p.swapCount === 0 ? 'Keep All' : `Swap ${p.swapCount}`}</span>` : '',
-            p.folded ? '<span class="tag-pill tag-folded">Folded</span>' : ''
-          ].filter(Boolean).join('');
-
-          // Phase-appropriate center control block inside each player's card
-          let actionBodyHtml = '';
-          if (phase.kind === 'draw' && !p.folded) {
-            actionBodyHtml = `
-              <div class="bet-row" role="group" aria-label="Swap cards for ${escapeAttr(p.name)}">
-                ${[0, 1, 2, 3].map((n) => `
-                  <button type="button" class="chip-btn${p.swapCount === n ? ' is-selected' : ''}" data-action="swap" data-seat="${idx}" data-count="${n}">
-                    ${n === 0 ? 'Keep 5' : `Swap ${n}`}
-                  </button>
-                `).join('')}
-              </div>
-            `;
-          } else if (phase.kind === 'showdown' && !p.folded) {
-            actionBodyHtml = `
-              <button type="button" class="win-quick-btn" data-action="quickwin" data-seat="${idx}" ${state.pot <= 0 ? 'disabled' : ''}>
-                <span aria-hidden="true">🏆</span>
-                <span>${escapeHtml(p.name)} Won (${formatWithUnit(state.pot)})</span>
-              </button>
-            `;
-          } else if (phase.kind === 'deal' && !p.folded) {
-            actionBodyHtml = `
-              <div class="phase-banner-in-card">
-                <span>${isDealer ? '🃏 You are Dealer — deal 5 cards clockwise!' : '🃏 Get your 5 secret cards!'}</span>
-              </div>
-            `;
-          } else {
-            // Betting & Ante phases: full quick-bet chip buttons (dealer or player can add anytime!)
-            actionBodyHtml = `
-              <div class="bet-row">
-                ${preset.chips.map((amt) => {
-                  const disabled = p.folded || p.stack <= 0;
-                  return `<button type="button" class="chip-btn" data-action="bet" data-seat="${idx}" data-amount="${amt}" ${disabled ? 'disabled' : ''} aria-label="Bet ${formatWithUnit(amt)} for ${escapeAttr(p.name)}">+${formatAmount(amt, { compact: true })}</button>`;
-                }).join('')}
-              </div>
-            `;
+          let statusTags = '';
+          if (p.folded) {
+            statusTags = '<span class="tag-pill tag-folded">Folded</span>';
+          } else if (phase.kind === 'draw' && p.swapCount !== null) {
+            statusTags = `<span class="tag-pill tag-swap">${p.swapCount === 0 ? 'Keep 5' : `Swap ${p.swapCount}`}</span>`;
+          } else if (phase.kind === 'bet' && p.acted && toCall === 0) {
+            statusTags = '<span class="tag-pill tag-checked">✓ Ready</span>';
+          } else if (isSelected && (phase.kind === 'bet' || phase.kind === 'draw')) {
+            statusTags = '<span class="tag-pill tag-acting">Acting</span>';
+          } else if (isSelected) {
+            statusTags = '<span class="tag-pill tag-acting">Selected</span>';
           }
 
-          // Footer quick buttons tailored to phase
-          let footerHtml = '';
-          if (phase.kind === 'bet' && !p.folded) {
-            if (toCall > 0 && p.stack > 0) {
-              footerHtml += `<button type="button" class="mini-btn primary-action" data-action="call" data-seat="${idx}">Call +${formatAmount(Math.min(toCall, p.stack), { compact: true })}</button>`;
-            } else if (toCall === 0) {
-              footerHtml += `<button type="button" class="mini-btn check-btn" data-action="check" data-seat="${idx}">${p.acted ? '✓ Checked' : 'Check'}</button>`;
-            }
-            if (p.stack > 0) {
-              footerHtml += `<button type="button" class="mini-btn" data-action="allin" data-seat="${idx}">All-In</button>`;
-            }
-          } else if (phase.kind === 'draw' && !p.folded) {
-            footerHtml += `<button type="button" class="mini-btn${p.swapCount === 4 ? ' primary-action' : ''}" data-action="swap" data-seat="${idx}" data-count="4">Swap 4 (Ace)</button>`;
-          } else if (phase.kind === 'ante' && !p.folded && p.stack > 0) {
-            footerHtml += `<button type="button" class="mini-btn primary-action" data-action="bet" data-seat="${idx}" data-amount="${state.settings.ante}">+ Ante (${formatAmount(state.settings.ante, { compact: true })})</button>`;
+          let rightHeroHtml = '<span class="dash-muted" aria-hidden="true">—</span>';
+          if (phase.kind === 'bet' && !p.folded && toCall > 0) {
+            rightHeroHtml = `<span class="call-badge">+${formatAmount(toCall, { compact: true })} to call</span>`;
+          } else if (phase.kind === 'bet' && p.phaseBet > 0 && p.phaseBet !== p.handBet) {
+            rightHeroHtml = `<span class="rd-badge">Rd: ${formatAmount(p.phaseBet, { compact: true })}</span>`;
           }
-
-          footerHtml += `<button type="button" class="mini-btn${isLow ? ' refill-btn' : ''}" data-action="refill" data-player="${p.id}">+ Refill</button>`;
-          footerHtml += `<button type="button" class="mini-btn fold-btn${p.folded ? ' is-active' : ''}" data-action="fold" data-seat="${idx}" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>`;
-
-          const potPillText = phase.kind === 'bet' && p.phaseBet > 0
-            ? `Bet: ${formatAmount(p.phaseBet)} · Total: ${formatAmount(p.handBet)}`
-            : (p.handBet > 0 ? `In pot: ${formatAmount(p.handBet)}` : 'Not in pot');
 
           slot.innerHTML = `
-            <article class="player-card${isTurn ? ' is-turn' : ''}${p.folded ? ' is-folded' : ''}${justWon ? ' just-won' : ''}" style="--player-color:${theme.hex};--player-tint:${theme.bg};" aria-label="${escapeAttr(p.name)}, stack ${formatWithUnit(p.stack)}">
-              <div class="player-head">
-                <button type="button" class="player-identity" data-action="edit" data-seat="${idx}" title="Edit ${escapeAttr(p.name)}">
-                  <span class="avatar-chip" aria-hidden="true">
-                    ${p.avatar}
-                    ${isDealer ? '<span class="dealer-puck" title="Dealer">D</span>' : ''}
-                  </span>
-                  <span class="player-name-wrap">
-                    <span class="player-name-row">
-                      <span class="player-name">${escapeHtml(p.name)}</span>
-                      ${tagsHtml}
-                    </span>
-                    <span class="player-sub">
-                      <span>🏆 ${p.wins} win${p.wins === 1 ? '' : 's'}</span>
-                    </span>
-                  </span>
-                </button>
-
-                <div class="stack-block">
-                  <div class="stack-value${p.stack === 0 ? ' is-empty' : ''}">${formatAmount(p.stack)}</div>
-                  <div class="in-pot-label${p.handBet === 0 ? ' zero' : ''}">${potPillText}</div>
+            <button type="button" class="player-card${isSelected ? ' is-selected' : ''}${p.folded ? ' is-folded' : ''}${justWon ? ' just-won' : ''}" data-select-seat="${idx}" aria-pressed="${isSelected}" style="--player-color:${theme.hex};--player-tint:${theme.bg};" aria-label="${escapeAttr(p.name)}, ${formatWithUnit(p.handBet)} in pot, stack ${formatWithUnit(p.stack)}${p.folded ? ', folded' : ''}">
+              <div class="seat-head">
+                <span class="avatar-chip" aria-hidden="true">
+                  ${p.avatar}
+                  ${isDealer ? '<span class="dealer-puck" title="Dealer">D</span>' : ''}
+                </span>
+                <div class="seat-title-wrap">
+                  <div class="seat-name-row">
+                    <span class="seat-name">${escapeHtml(p.name)}</span>
+                    ${p.isKid ? '<span class="kid-star">★ Kid</span>' : ''}
+                  </div>
+                  <div class="seat-status-row">${statusTags}</div>
                 </div>
               </div>
 
-              <div class="chip-meter" aria-hidden="true">
-                <div class="chip-dots">${renderChipDots(p.stack)}</div>
-                <span class="chip-meter-note">${p.stack > 0 ? formatWithUnit(p.stack) : '0'}</span>
+              <div class="pot-hero-box${p.handBet > 0 ? ' has-bet' : ' is-zero'}">
+                <div class="pot-hero-left">
+                  <span class="pot-hero-label">In Pot</span>
+                  <span class="pot-hero-value">${formatAmount(p.handBet)}</span>
+                </div>
+                <div class="pot-hero-right">${rightHeroHtml}</div>
               </div>
 
-              ${actionBodyHtml}
-
-              <div class="card-footer-actions">${footerHtml}</div>
-            </article>
+              <div class="seat-foot">
+                <span class="seat-stack-text${p.stack === 0 ? ' is-empty' : ''}">Stack ${formatAmount(p.stack)}</span>
+                <span class="chip-dots" aria-hidden="true">${renderChipDots(p.stack)}</span>
+                <span class="seat-wins">🏆 ${p.wins}</span>
+              </div>
+            </button>
           `;
         });
+
+        renderDealerDock(phase, preset, highestPhaseBet);
       }
 
       function escapeHtml(str) {
@@ -3235,28 +3215,37 @@
         return escapeHtml(str).replace(/'/g, '&#39;');
       }
 
-      // Event Delegation
+      // Delegated Click Events
       tableBoard.addEventListener('click', (e) => {
+        const seatCard = e.target.closest('button[data-select-seat]');
+        if (seatCard) {
+          selectedSeat = Number(seatCard.dataset.selectSeat);
+          render();
+          return;
+        }
+
         const phaseBtn = e.target.closest('button[data-phase-idx]');
         if (phaseBtn) {
           goToPhase(Number(phaseBtn.dataset.phaseIdx));
           return;
         }
 
-        const btn = e.target.closest('button[data-action]');
-        if (!btn || btn.disabled) return;
-        const action = btn.dataset.action;
-        const seat = Number(btn.dataset.seat);
+        const dockBtn = e.target.closest('button[data-dock-action]');
+        if (!dockBtn || dockBtn.disabled) return;
+        const action = dockBtn.dataset.dockAction;
 
-        if (action === 'bet') placeBet(seat, Number(btn.dataset.amount));
-        else if (action === 'check') checkTurn(seat);
-        else if (action === 'call') callBet(seat);
-        else if (action === 'allin') goAllIn(seat);
-        else if (action === 'swap') setSwapCount(seat, Number(btn.dataset.count));
-        else if (action === 'fold') toggleFold(seat);
-        else if (action === 'quickwin') quickAwardSingle(seat);
-        else if (action === 'refill') openRefillDialog(btn.dataset.player);
-        else if (action === 'edit') openSettingsDialog(seat);
+        if (action === 'bet') placeBet(selectedSeat, Number(dockBtn.dataset.amount));
+        else if (action === 'ante1') placeBet(selectedSeat, state.settings.ante, { advance: true });
+        else if (action === 'check') checkTurn(selectedSeat);
+        else if (action === 'call') callBet(selectedSeat);
+        else if (action === 'allin') goAllIn(selectedSeat);
+        else if (action === 'swap') setSwapCount(selectedSeat, Number(dockBtn.dataset.count));
+        else if (action === 'fold') toggleFold(selectedSeat);
+        else if (action === 'next') advanceSelection();
+        else if (action === 'quickwin') quickAwardSingle(selectedSeat);
+        else if (action === 'split') openAwardDialog();
+        else if (action === 'refill') openRefillDialog(dockBtn.dataset.player);
+        else if (action === 'edit') openSettingsDialog(Number(dockBtn.dataset.seat));
       });
 
       btnPhaseAction.addEventListener('click', handleMainPhaseAction);
@@ -3279,7 +3268,8 @@
       $('btnNextDealer').addEventListener('click', () => {
         pushUndo('Pass dealer button');
         state.dealerIndex = (state.dealerIndex + 1) % 4;
-        state.turnIndex = findNextTurnFrom(state.dealerIndex);
+        state.turnIndex = findNextSeat(state.dealerIndex);
+        selectedSeat = state.turnIndex;
         saveState();
         settingsDialog.close();
         render();
@@ -3297,7 +3287,6 @@
         if (e.target.value === 'quarters') $('currencySelect').value = 'dollars';
       });
 
-      // Dialog close & Modern Web Guidance light-dismiss fallback for iOS Safari
       document.addEventListener('click', (e) => {
         const closeBtn = e.target.closest('[data-close-dialog]');
         if (!closeBtn) return;
