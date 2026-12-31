@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Table Pot — Simple 5-Card Draw Pot Tracker</title>
-  <meta name="description" content="Lightweight tabletop pot and chip tracker for four players playing 5-Card Draw. Built to sit flat in the middle of the table so every player sees what they have in the pot.">
+  <title>Table Pot</title>
+  <meta name="description" content="Pot and chip tracker for four players on one phone.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icon-180.png">
   <link rel="apple-touch-icon" href="icon-180.png">
@@ -12,2836 +12,807 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="Table Pot">
-  <meta name="theme-color" content="#0d2b1e">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <meta name="theme-color" content="#141414">
   <style>
     :root {
-      color-scheme: dark;
-      --felt-deep: #0b261a;
-      --felt-mid: #133c2a;
-      --felt-light: #1a5139;
-      --brass: #e0b354;
-      --brass-bright: #f4cd73;
-      --brass-ink: #271a04;
-      --cream: #faf6ec;
-      --cream-soft: #efe8d8;
-      --cream-border: #d7ccb5;
-      --ink-dark: #18231d;
-      --ink-muted: #4b5c52;
-      --ink-light: #f6f3ea;
-      --ink-light-dim: #c6d6cc;
-      --danger: #b8322c;
-      --success: #1d7a47;
-      --radius-lg: 16px;
-      --shadow-card: 0 8px 20px rgba(4, 18, 12, 0.34), 0 2px 5px rgba(4, 18, 12, 0.22);
-      --shadow-pot: 0 12px 30px rgba(4, 18, 12, 0.44), inset 0 1px 0 rgba(255, 248, 224, 0.18);
-      --font-display: "Fraunces", Georgia, "Times New Roman", serif;
-      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-
-      --p-crimson: #b8322c;
-      --p-crimson-bg: #fcebe9;
-      --p-cobalt: #1e5fa8;
-      --p-cobalt-bg: #eaf2fb;
-      --p-amber: #9c5404;
-      --p-amber-bg: #fcf2df;
-      --p-emerald: #196b45;
-      --p-emerald-bg: #e7f6ee;
-      --p-plum: #7d3577;
-      --p-plum-bg: #f7ebf6;
-      --p-teal: #116972;
-      --p-teal-bg: #e6f5f7;
+      --black: #141414;
+      --grey: #3d3d3d;
+      --line: #d4d4d4;
+      --muted: #5c5c5c;
+      --red: #c62f28;
     }
 
-    *, *::before, *::after {
-      box-sizing: border-box;
-    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
-    html, body {
-      margin: 0;
-      padding: 0;
-      overflow-x: clip;
-      background-color: var(--felt-deep);
-      -webkit-text-size-adjust: 100%;
-    }
+    html, body { margin: 0; background: var(--black); -webkit-text-size-adjust: 100%; }
 
     body {
-      min-height: 100dvh;
-      font-family: var(--font-sans);
-      color: var(--ink-light);
-      background-color: var(--felt-deep);
-      background-image:
-        radial-gradient(ellipse 88% 58% at 50% 50%, var(--felt-light) 0%, var(--felt-mid) 52%, var(--felt-deep) 100%),
-        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.013) 0px, rgba(255, 255, 255, 0.013) 2px, transparent 2px, transparent 6px);
-      padding-top: max(8px, env(safe-area-inset-top));
-      padding-bottom: max(10px, env(safe-area-inset-bottom));
-      padding-left: max(8px, env(safe-area-inset-left));
-      padding-right: max(8px, env(safe-area-inset-right));
+      font: 600 16px/1.25 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+      color: #fff;
       -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
       user-select: none;
     }
 
-    button, input, select {
-      font: inherit;
-    }
+    button, input, select { font: inherit; color: inherit; }
 
     button {
+      min-height: 44px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 6px;
+      font-weight: 700;
       touch-action: manipulation;
       cursor: pointer;
     }
+    button:disabled { cursor: default; }
+    :focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
+    dialog :focus-visible, .chip:focus-visible, .pay:focus-visible { outline-color: var(--black); }
 
-    button:focus-visible, input:focus-visible, select:focus-visible {
-      outline: 3px solid var(--brass-bright);
-      outline-offset: 2px;
-    }
-
-    /* Main Tabletop Board */
-    .table-board {
-      width: 100%;
-      max-width: 1080px;
-      min-width: 0;
-      min-height: calc(100dvh - 18px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-      margin-inline: auto;
-      display: grid;
-      gap: 8px;
-    }
-
-    .seat-slot, .center-table, .player-card, .dealer-dock {
-      min-width: 0;
-      max-width: 100%;
-    }
-
-    /* MODE 1: ACROSS (2 across from 2 on all widths including iPhone portrait) */
-    .table-board[data-layout="across"] {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      grid-template-areas:
-        "seat0 seat1"
-        "center center"
-        "seat3 seat2";
-      align-items: center;
-    }
-
-    .table-board[data-layout="across"] .seat-slot[data-seat="0"] .player-card,
-    .table-board[data-layout="across"] .seat-slot[data-seat="1"] .player-card {
-      transform: rotate(180deg);
-    }
-
-    /* MODE 2: FLAT (All 4 cards upright, center band on top) */
-    .table-board[data-layout="upright"] {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-rows: auto auto auto;
-      grid-template-areas:
-        "center center"
-        "seat0 seat1"
-        "seat3 seat2";
-      align-items: start;
-      align-content: start;
-    }
-
-    .table-board[data-layout="upright"] .mirror-strip {
-      display: none;
-    }
-
-    /* MODE 3: 4-SIDES (Compass N / E / S / W on tablet/desktop >= 740px) */
-    .table-board[data-layout="sides"] {
-      grid-template-columns: minmax(145px, 195px) minmax(0, 1fr) minmax(145px, 195px);
-      grid-template-rows: auto minmax(265px, 1fr) auto;
-      grid-template-areas:
-        ".     seat0  ."
-        "seat3 center seat1"
-        ".     seat2  .";
-      align-items: center;
-      justify-items: stretch;
-    }
-
-    .table-board[data-layout="sides"] .seat-slot[data-seat="0"],
-    .table-board[data-layout="sides"] .seat-slot[data-seat="2"] {
-      max-width: 440px;
-      width: 100%;
-      justify-self: center;
-    }
-
-    .table-board[data-layout="sides"] .seat-slot[data-seat="0"] .player-card {
-      transform: rotate(180deg);
-    }
-
-    .table-board[data-layout="sides"] .seat-slot[data-seat="3"],
-    .table-board[data-layout="sides"] .seat-slot[data-seat="1"] {
-      position: relative;
-      min-height: 265px;
-      overflow: visible;
-    }
-
-    .table-board[data-layout="sides"] .seat-slot[data-seat="3"] .player-card {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 250px;
-      transform: translate(-50%, -50%) rotate(90deg);
-    }
-
-    .table-board[data-layout="sides"] .seat-slot[data-seat="1"] .player-card {
-      position: absolute;
-      left: 50%;
-      top: 50%;
-      width: 250px;
-      transform: translate(-50%, -50%) rotate(-90deg);
-    }
-
-    .seat-slot[data-seat="0"] { grid-area: seat0; }
-    .seat-slot[data-seat="1"] { grid-area: seat1; }
-    .seat-slot[data-seat="2"] { grid-area: seat2; }
-    .seat-slot[data-seat="3"] { grid-area: seat3; }
-    .center-table { grid-area: center; }
-
-    /* Display-First Player Seat Cards */
-    .player-card {
-      color-scheme: light;
-      width: 100%;
-      background: var(--cream);
-      color: var(--ink-dark);
-      border-radius: var(--radius-lg);
-      border: 2.5px solid var(--cream-border);
-      box-shadow: var(--shadow-card);
-      padding: 9px 10px 8px;
+    /* Table */
+    .table {
       display: flex;
       flex-direction: column;
-      gap: 7px;
-      text-align: left;
-      position: relative;
-      transition: opacity 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+      min-height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
 
-    .player-card:active {
-      transform: scale(0.985);
-    }
+    .top { display: flex; align-items: center; gap: 12px; padding: 12px; }
+    .pot { flex: 1; min-width: 0; }
+    .pot-amount { font-size: clamp(3rem, 18vw, 6rem); font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+    .pot-amount.long { font-size: clamp(2.2rem, 11vw, 5rem); }
+    .status { margin: 4px 0 0; min-height: 1.25em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    .table-board[data-layout="across"] .seat-slot[data-seat="0"] .player-card:active,
-    .table-board[data-layout="across"] .seat-slot[data-seat="1"] .player-card:active,
-    .table-board[data-layout="sides"] .seat-slot[data-seat="0"] .player-card:active {
-      transform: rotate(180deg) scale(0.985);
-    }
+    .top-actions { display: grid; gap: 8px; width: 132px; }
+    .ante { background: var(--grey); }
+    .pay { background: #fff; color: var(--black); }
+    .top-actions button:disabled, .bottom button:disabled { background: transparent; color: #8a8a8a; }
 
-    .table-board[data-layout="sides"] .seat-slot[data-seat="3"] .player-card:active {
-      transform: translate(-50%, -50%) rotate(90deg) scale(0.985);
-    }
+    .seats { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 4px; }
 
-    .table-board[data-layout="sides"] .seat-slot[data-seat="1"] .player-card:active {
-      transform: translate(-50%, -50%) rotate(-90deg) scale(0.985);
-    }
-
-    .player-card.is-selected {
-      border-color: var(--brass-bright);
-      box-shadow: 0 0 0 3px rgba(244, 205, 115, 0.55), var(--shadow-card);
-    }
-
-    .player-card.is-folded {
-      opacity: 0.62;
-      background: #e7e2d5;
-    }
-
-    .player-card.just-won {
-      border-color: var(--success);
-      box-shadow: 0 0 0 4px rgba(29, 122, 71, 0.45), var(--shadow-card);
-    }
-
-    .seat-head {
-      display: flex;
-      align-items: center;
-      gap: 7px;
-      min-width: 0;
-    }
-
-    .avatar-chip {
-      width: 32px;
-      height: 32px;
-      border-radius: 50%;
-      display: grid;
-      place-items: center;
-      font-size: 1.15rem;
-      line-height: 1;
-      background: var(--player-tint);
-      border: 2px solid var(--player-color);
-      flex-shrink: 0;
-    }
-
-    .seat-name {
-      flex: 1;
-      min-width: 0;
-      font-size: 0.92rem;
-      font-weight: 800;
-      color: var(--ink-dark);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .tag-folded {
-      font-size: 0.62rem;
-      font-weight: 800;
-      padding: 2px 6px;
-      border-radius: 999px;
-      background: #ded9cb;
-      color: #3f4742;
-      border: 1px solid #9ea5a0;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    /* Hero IN POT Box */
-    .pot-hero-box {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      padding: 7px 10px;
-      border-radius: 12px;
-      background: var(--cream-soft);
-      border: 1.5px solid rgba(24, 35, 29, 0.14);
-      min-width: 0;
-    }
-
-    .pot-hero-box.has-bet {
-      background: var(--player-tint);
-      border-color: var(--player-color);
-    }
-
-    .pot-hero-left {
+    .seat {
       display: flex;
       flex-direction: column;
-      gap: 1px;
       min-width: 0;
-    }
-
-    .pot-hero-label {
-      font-size: 0.62rem;
-      font-weight: 800;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--ink-muted);
-      line-height: 1;
-    }
-
-    .pot-hero-box.has-bet .pot-hero-label {
-      color: var(--player-color);
-    }
-
-    .pot-hero-value {
-      font-family: var(--font-display);
-      font-size: clamp(1.5rem, 5vw, 2rem);
-      font-weight: 800;
-      line-height: 1.05;
-      font-variant-numeric: tabular-nums;
-      color: var(--ink-dark);
-      white-space: nowrap;
-    }
-
-    .pot-hero-box.is-zero .pot-hero-value {
-      color: #6b7670;
-    }
-
-    .call-badge {
-      font-size: 0.68rem;
-      font-weight: 800;
-      padding: 2px 6px;
-      border-radius: 8px;
-      background: #fff0e6;
-      color: #8f2a0e;
-      border: 1px solid #d97a54;
-      white-space: nowrap;
-      flex-shrink: 0;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Seat Footer: Remaining Stack & Wins */
-    .seat-foot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      font-size: 0.74rem;
-      font-weight: 700;
-      color: var(--ink-muted);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .seat-stack-text {
-      color: var(--ink-dark);
-      font-weight: 800;
-      white-space: nowrap;
-    }
-
-    .seat-stack-text.is-empty {
-      color: var(--danger);
-    }
-
-    .seat-wins {
-      white-space: nowrap;
-    }
-
-    /* Center Table Felt Band */
-    .center-table {
-      background:
-        radial-gradient(circle at 50% 42%, rgba(244, 205, 115, 0.14), transparent 72%),
-        linear-gradient(180deg, rgba(10, 36, 25, 0.95), rgba(7, 26, 18, 0.98));
-      border: 1.5px solid rgba(224, 179, 84, 0.5);
-      border-radius: 20px;
-      box-shadow: var(--shadow-pot);
-      padding: 9px 11px 10px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      position: relative;
-    }
-
-    /* Mirrored Strip for Across-the-Table Players */
-    .mirror-strip {
-      transform: rotate(180deg);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 5px 10px;
-      border-radius: 10px;
-      background: rgba(250, 246, 236, 0.08);
-      border: 1px solid rgba(244, 205, 115, 0.25);
-      font-size: 0.74rem;
-      color: var(--cream);
-      min-width: 0;
-    }
-
-    .mirror-left {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 5px;
-      font-weight: 800;
-      white-space: nowrap;
-    }
-
-    .mirror-pot-val {
-      font-family: var(--font-display);
-      font-size: 0.98rem;
-      color: var(--brass-bright);
-      font-variant-numeric: tabular-nums;
-    }
-
-    .mirror-phase {
-      font-weight: 700;
-      color: var(--cream);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    /* 6-Phase Stepper */
-    .phase-stepper {
-      display: grid;
-      grid-template-columns: repeat(6, minmax(0, 1fr));
-      gap: 4px;
-      width: 100%;
-    }
-
-    .phase-step {
-      min-width: 0;
-      min-height: 36px;
-      padding: 4px 2px;
-      border-radius: 9px;
-      border: 1.5px solid rgba(250, 246, 236, 0.18);
-      background: rgba(250, 246, 236, 0.06);
-      color: var(--ink-light-dim);
-      font-size: 0.66rem;
-      font-weight: 700;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 1px;
-      line-height: 1.05;
-      overflow: hidden;
-      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
-    }
-
-    .phase-step-label {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-
-    .phase-step:hover {
-      background: rgba(250, 246, 236, 0.14);
-      color: var(--cream);
-    }
-
-    .phase-step.is-done {
-      border-color: rgba(114, 207, 152, 0.35);
-      background: rgba(29, 122, 71, 0.28);
-      color: #c8f2d9;
-    }
-
-    .phase-step.is-current {
-      border-color: var(--brass-bright);
-      background: linear-gradient(180deg, rgba(244, 205, 115, 0.3), rgba(224, 179, 84, 0.18));
-      color: var(--cream);
-      box-shadow: 0 0 0 1px rgba(244, 205, 115, 0.35);
-      font-weight: 800;
-    }
-
-    .phase-num {
-      width: 15px;
-      height: 15px;
-      border-radius: 50%;
-      background: rgba(250, 246, 236, 0.16);
-      display: grid;
-      place-items: center;
-      font-size: 0.6rem;
-      font-weight: 800;
-      flex-shrink: 0;
-    }
-
-    .phase-step.is-current .phase-num {
-      background: var(--brass-bright);
-      color: var(--brass-ink);
-    }
-
-    .phase-step.is-done .phase-num {
-      background: #2f995d;
-      color: #ffffff;
-    }
-
-    /* Center Pot + Primary CTA Row */
-    .pot-and-cta {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      min-width: 0;
-    }
-
-    .pot-cluster {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      min-width: 0;
-    }
-
-    .pot-chip-icon {
-      width: 42px;
-      height: 42px;
-      border-radius: 12px;
-      background: rgba(250, 246, 236, 0.08);
-      border: 1.5px solid rgba(224, 179, 84, 0.38);
-      display: grid;
-      place-items: center;
-      flex-shrink: 0;
-    }
-
-    .pot-chip-icon svg {
-      width: 26px;
-      height: 26px;
-      display: block;
-    }
-
-    .pot-numbers {
-      display: flex;
-      flex-direction: column;
-      gap: 1px;
-      min-width: 0;
-    }
-
-    .pot-kicker {
-      font-size: 0.66rem;
-      font-weight: 800;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--brass-bright);
-    }
-
-    .pot-amount {
-      font-family: var(--font-display);
-      font-size: clamp(1.65rem, 5.2vw, 2.3rem);
-      font-weight: 800;
-      line-height: 1;
-      font-variant-numeric: tabular-nums;
-      color: var(--cream);
-      display: flex;
-      align-items: baseline;
-      gap: 5px;
-    }
-
-    .pot-unit {
-      font-family: var(--font-sans);
-      font-size: 0.8rem;
-      font-weight: 700;
-      color: var(--ink-light-dim);
-    }
-
-    .pot-amount.pop {
-      animation: potPop 240ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    @keyframes potPop {
-      0% { transform: scale(1); }
-      45% { transform: scale(1.08); color: var(--brass-bright); }
-      100% { transform: scale(1); }
-    }
-
-    .btn-primary {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      min-height: 44px;
-      padding: 8px 14px;
-      border-radius: 12px;
-      border: 1.5px solid #f7d98e;
-      background: linear-gradient(180deg, var(--brass-bright), var(--brass));
-      color: var(--brass-ink);
-      font-size: 0.84rem;
-      font-weight: 800;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: transform 0.1s ease, filter 0.15s ease;
-    }
-
-    .btn-primary:hover:not(:disabled) {
-      filter: brightness(1.06);
-    }
-
-    .btn-primary:active:not(:disabled) {
-      transform: scale(0.97);
-    }
-
-    .btn-primary:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-      filter: grayscale(0.3);
-    }
-
-    .btn-primary[hidden] {
-      display: none;
-    }
-
-    /* Contextual Phase Panel / Upright Dealer Dock */
-    .dealer-dock {
-      background: rgba(250, 246, 236, 0.08);
-      border: 1.5px solid rgba(244, 205, 115, 0.34);
-      border-radius: 14px;
-      padding: 10px 11px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .dealer-dock.is-calm {
-      border-color: rgba(250, 246, 236, 0.2);
-      padding: 11px 12px;
-    }
-
-    .calm-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .calm-text {
-      margin: 0;
-      font-size: 0.84rem;
-      line-height: 1.35;
-      font-weight: 600;
-      color: var(--cream);
-      flex: 1 1 180px;
-    }
-
-    .dock-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      min-width: 0;
-    }
-
-    .dock-player {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      min-width: 0;
-      font-size: 0.82rem;
-      font-weight: 800;
-      color: var(--cream);
-    }
-
-    .dock-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--sel-color);
-      border: 1.5px solid #ffffff;
-      flex-shrink: 0;
-    }
-
-    .dock-name {
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .dock-meta {
-      font-size: 0.72rem;
-      font-weight: 600;
-      color: var(--ink-light-dim);
-      white-space: nowrap;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .dock-tiny-btn {
-      min-height: 30px;
-      padding: 4px 10px;
-      border-radius: 8px;
-      border: 1px solid rgba(250, 246, 236, 0.3);
-      background: rgba(9, 31, 21, 0.65);
-      color: var(--cream);
-      font-size: 0.72rem;
-      font-weight: 700;
-      white-space: nowrap;
-      flex-shrink: 0;
-    }
-
-    .dock-tiny-btn.is-low {
-      border-color: var(--brass-bright);
-      background: rgba(244, 205, 115, 0.24);
-      color: var(--brass-bright);
-    }
-
-    .dock-tiny-btn:hover {
-      background: rgba(9, 31, 21, 0.92);
-      border-color: var(--brass-bright);
-    }
-
-    .dock-chip-row {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 6px;
-    }
-
-    .dock-chip-btn {
-      min-height: 44px;
-      padding: 6px 4px;
-      border-radius: 11px;
-      border: 2px solid var(--brass);
-      background: var(--cream);
-      color: var(--ink-dark);
-      font-size: 0.92rem;
-      font-weight: 800;
-      font-variant-numeric: tabular-nums;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
-      transition: transform 0.1s ease, background-color 0.12s ease;
-    }
-
-    .dock-chip-btn:hover:not(:disabled) {
-      background: #fff8e6;
-    }
-
-    .dock-chip-btn:active:not(:disabled) {
-      transform: translateY(1px) scale(0.96);
-    }
-
-    .dock-chip-btn:disabled {
-      opacity: 0.36;
-      border-color: rgba(250, 246, 236, 0.3);
-      background: rgba(250, 246, 236, 0.2);
-      color: var(--cream);
-      box-shadow: none;
-      cursor: not-allowed;
-    }
-
-    .dock-action-row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .dock-act-btn {
-      flex: 1 1 0;
-      min-width: 0;
-      min-height: 40px;
-      padding: 6px 8px;
-      border-radius: 10px;
-      border: 1.5px solid rgba(250, 246, 236, 0.32);
-      background: rgba(250, 246, 236, 0.12);
-      color: var(--cream);
-      font-size: 0.8rem;
-      font-weight: 800;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      transition: transform 0.1s ease, background-color 0.12s ease;
-    }
-
-    .dock-act-btn:hover:not(:disabled) {
-      filter: brightness(1.12);
-    }
-
-    .dock-act-btn:active:not(:disabled) {
-      transform: scale(0.97);
-    }
-
-    .dock-act-btn:disabled {
-      opacity: 0.42;
-      cursor: not-allowed;
-    }
-
-    .dock-act-btn.is-call {
-      flex: 1.4 1 0;
-      background: #e5f5ec;
-      border-color: #5cc486;
-      color: #104d2b;
-    }
-
-    .dock-act-btn.is-call:disabled {
-      background: rgba(250, 246, 236, 0.08);
-      border-color: rgba(250, 246, 236, 0.2);
-      color: var(--ink-light-dim);
-      opacity: 0.72;
-    }
-
-    .dock-act-btn.is-check {
-      flex: 1.4 1 0;
-      background: rgba(229, 245, 236, 0.16);
-      border-color: rgba(114, 207, 152, 0.65);
-      color: #d8f8e5;
-    }
-
-    .dock-act-btn.is-next {
-      flex: 1.4 1 0;
-      background: rgba(244, 205, 115, 0.22);
-      border-color: var(--brass-bright);
-      color: var(--brass-bright);
-    }
-
-    .dock-act-btn.is-split {
-      background: rgba(244, 205, 115, 0.2);
-      border-color: var(--brass-bright);
-      color: var(--brass-bright);
-    }
-
-    .dock-act-btn.is-win {
-      flex: 1.65 1 0;
-      background: var(--success);
-      border-color: #79d9a1;
-      color: #ffffff;
-    }
-
-    .dock-act-btn.is-fold-active {
-      background: #334239;
-      border-color: var(--brass);
-      color: var(--brass-bright);
-    }
-
-    /* 5-Button Utility Toolbar */
-    .dealer-toolbar {
-      display: flex;
-      padding-top: 6px;
-      border-top: 1px solid rgba(250, 246, 236, 0.13);
-    }
-
-    .toolbar-buttons {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 6px;
-      width: 100%;
-      min-width: 0;
-    }
-
-    .btn-ghost {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 5px;
-      min-width: 0;
-      min-height: 34px;
-      padding: 5px 10px;
-      border-radius: 999px;
-      border: 1px solid rgba(250, 246, 236, 0.28);
-      background: rgba(9, 31, 21, 0.56);
-      color: var(--cream);
-      font-size: 0.76rem;
-      font-weight: 700;
-      white-space: nowrap;
-      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
-    }
-
-    .btn-ghost:hover:not(:disabled) {
-      background: rgba(9, 31, 21, 0.88);
-      border-color: rgba(244, 205, 115, 0.7);
-    }
-
-    .btn-ghost:disabled {
-      opacity: 0.38;
-      cursor: not-allowed;
-    }
-
-    /* Top Toast Region */
-    .toast-region {
-      position: fixed;
-      left: 50%;
-      top: max(8px, env(safe-area-inset-top));
-      transform: translateX(-50%);
-      z-index: 45;
-      pointer-events: none;
-      width: min(92vw, 420px);
-      display: flex;
-      justify-content: center;
-    }
-
-    .toast {
-      background: #0d2419;
-      color: var(--cream);
-      border: 1.5px solid var(--brass);
-      border-radius: 999px;
-      padding: 7px 14px;
-      font-size: 0.8rem;
-      font-weight: 700;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
-      opacity: 0;
-      transform: translateY(-8px);
-      transition: opacity 0.18s ease, transform 0.18s ease;
-      text-align: center;
-    }
-
-    .toast.show {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    /* Native Modal Dialogs (Modern Web Guidance compliant) */
+      padding: 8px 10px 10px;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    .seat-head { display: flex; align-items: center; gap: 6px; }
+    .seat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.15rem; font-weight: 800; }
+    .avatar { font-size: 1.35rem; }
+    .fold { min-height: 44px; margin-right: -10px; padding: 0 10px; background: none; font-size: .95rem; text-decoration: underline; text-underline-offset: 3px; }
+
+    .seat-money { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 2px 0 6px; }
+    .in-pot { font-size: clamp(2.2rem, min(13vw, 8dvh), 6rem); font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
+    .in-pot.long { font-size: clamp(1.8rem, min(9.5vw, 6dvh), 4.5rem); }
+    .in-pot-label { font-size: .95rem; }
+    .left { font-size: 1.15rem; font-weight: 800; }
+    .money-foot { display: flex; flex-wrap: wrap; white-space: nowrap; justify-content: space-between; align-items: baseline; gap: 0 8px; margin-top: 2px; }
+
+    .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+    .chip { min-height: clamp(44px, 7dvh, 80px); padding: 0 4px; background: #fff; color: var(--black); font-size: 1.15rem; font-weight: 800; }
+    .chip:active { background: var(--black); color: #fff; }
+    .chip:disabled { background: transparent; color: inherit; opacity: .55; }
+    .seat.folded { background: var(--grey); color: #fff; }
+    .seat.folded .chips { visibility: hidden; }
+
+    .bottom { display: grid; grid-template-columns: 1fr 1fr; }
+    .bottom button { min-height: 52px; background: transparent; border-radius: 0; }
+
+    @media (max-width: 350px) {
+      .chip, .left { font-size: 1rem; }
+      .table .pot-amount.long { font-size: 2.1rem; }
+    }
+    @media (max-height: 660px) {
+      .top { padding: 8px 12px; }
+      .top-actions { gap: 6px; }
+      .top-actions button { min-height: 40px; }
+      .pot-amount, .pot-amount.long { font-size: 2.8rem; }
+      .seat { padding: 4px 10px 8px; }
+      .fold { min-height: 36px; }
+      .seat-money { padding: 0 0 4px; }
+      .in-pot, .in-pot.long { font-size: 2rem; }
+      .chip { min-height: 38px; }
+      .bottom button { min-height: 44px; }
+    }
+    @media (orientation: landscape) and (max-height: 600px) {
+      .seats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .top { padding: 6px 12px; }
+      .pot-amount, .pot-amount.long { font-size: 2.6rem; }
+      .top-actions { grid-template-columns: 1fr 1fr; width: 270px; }
+      .in-pot, .in-pot.long { font-size: 2rem; }
+      .bottom button { min-height: 44px; }
+    }
+    @media (min-width: 700px) and (min-height: 700px) {
+      .seat { padding: 16px 20px 20px; }
+      .seat-name, .chip, .left { font-size: 1.6rem; }
+      .top-actions { width: 220px; }
+    }
+
+    /* Dialogs */
     dialog {
-      color-scheme: light;
-      border: 2px solid var(--cream-border);
-      border-radius: 22px;
-      background: var(--cream);
-      color: var(--ink-dark);
+      width: min(100% - 24px, 480px);
+      max-height: calc(100dvh - 48px);
       padding: 0;
-      width: min(94vw, 540px);
-      max-height: min(88dvh, 760px);
-      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
-    }
-
-    dialog[open] {
-      display: flex;
-      flex-direction: column;
-    }
-
-    dialog:modal {
-      overscroll-behavior: contain;
-    }
-
-    dialog::backdrop {
-      background: rgba(6, 19, 13, 0.72);
-      backdrop-filter: blur(3px);
-      overflow: hidden;
-      overscroll-behavior: contain;
-    }
-
-    .dialog-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 15px 18px 11px;
-      border-bottom: 1.5px solid var(--cream-soft);
-      flex-shrink: 0;
-    }
-
-    .dialog-header h1 {
-      margin: 0;
-      font-family: var(--font-display);
-      font-size: 1.28rem;
-      font-weight: 800;
-      color: var(--ink-dark);
-    }
-
-    .dialog-close {
-      width: 36px;
-      height: 36px;
-      border-radius: 50%;
-      border: 1.5px solid #c9c0ac;
-      background: var(--cream-soft);
-      color: var(--ink-dark);
-      font-size: 1.15rem;
-      font-weight: 800;
-      display: grid;
-      place-items: center;
-    }
-
-    .dialog-body {
-      padding: 14px 18px;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 13px;
-    }
-
-    .dialog-footer {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 10px;
-      padding: 11px 18px 15px;
-      border-top: 1.5px solid var(--cream-soft);
-      flex-shrink: 0;
-      flex-wrap: wrap;
-    }
-
-    .dialog-btn-cancel {
-      min-height: 42px;
-      padding: 8px 15px;
-      border-radius: 12px;
-      border: 1.5px solid #bdb49f;
-      background: var(--cream-soft);
-      color: var(--ink-dark);
-      font-weight: 700;
-    }
-
-    .dialog-btn-confirm {
-      min-height: 42px;
-      padding: 8px 17px;
-      border-radius: 12px;
-      border: 1.5px solid #125633;
-      background: var(--success);
-      color: #ffffff;
-      font-weight: 800;
-    }
-
-    .dialog-btn-confirm:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
-    }
-
-    .dialog-btn-danger {
-      min-height: 42px;
-      padding: 8px 17px;
-      border-radius: 12px;
-      border: 1.5px solid #8f221d;
-      background: var(--danger);
-      color: #ffffff;
-      font-weight: 800;
-    }
-
-    /* Winner Picker */
-    .winner-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
-    }
-
-    .winner-option {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 5px;
-      padding: 13px 10px;
-      border-radius: 15px;
-      border: 2px solid #cfc6b2;
-      background: #ffffff;
-      color: var(--ink-dark);
-      font-weight: 800;
-      text-align: center;
-    }
-
-    .winner-option[aria-pressed="true"] {
-      border-color: var(--success);
-      background: #e3f5eb;
-      box-shadow: 0 0 0 2px rgba(29, 122, 71, 0.25);
-    }
-
-    .winner-option .win-avatar { font-size: 1.8rem; line-height: 1; }
-    .winner-option .win-status { font-size: 0.76rem; font-weight: 700; color: var(--ink-muted); }
-    .winner-option[aria-pressed="true"] .win-status { color: #135a33; }
-
-    .payout-preview {
-      background: var(--cream-soft);
-      border: 1.5px solid #d5cab3;
-      border-radius: 13px;
-      padding: 11px 13px;
-      font-size: 0.9rem;
-      font-weight: 700;
-      color: var(--ink-dark);
-    }
-
-    .payout-preview small {
-      display: block;
-      margin-top: 4px;
-      color: var(--ink-muted);
-      font-weight: 600;
-    }
-
-    .checkbox-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 0.88rem;
-      font-weight: 700;
-      color: var(--ink-dark);
-    }
-
-    .checkbox-row input[type="checkbox"] {
-      width: 20px;
-      height: 20px;
-      accent-color: var(--success);
-    }
-
-    /* Hand Rankings Cheat Sheet */
-    .hands-list { display: flex; flex-direction: column; gap: 8px; }
-    .hand-row {
-      background: #ffffff;
-      border: 1.5px solid #dfd6c3;
-      border-radius: 13px;
-      padding: 9px 11px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-    }
-    .hand-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .hand-title { font-size: 0.88rem; font-weight: 800; color: var(--ink-dark); }
-    .hand-desc { font-size: 0.74rem; font-weight: 600; color: var(--ink-muted); }
-    .mini-cards { display: flex; gap: 2px; flex-shrink: 0; }
-    .mini-card {
-      width: 25px;
-      height: 33px;
-      border-radius: 5px;
-      background: #fffdf8;
-      border: 1.5px solid #c9c0ac;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      font-size: 0.65rem;
-      font-weight: 800;
-      line-height: 1;
-      color: #18231d;
-    }
-    .mini-card.red { color: #b8322c; }
-
-    /* Settings & Player Editor */
-    .form-section { display: flex; flex-direction: column; gap: 9px; }
-    .form-section h2 {
-      margin: 0;
-      font-size: 0.8rem;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--ink-muted);
-    }
-    .field-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 9px;
-    }
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    .field label { font-size: 0.78rem; font-weight: 700; color: var(--ink-muted); }
-    .field input, .field select {
-      min-height: 40px;
-      padding: 7px 10px;
-      border-radius: 10px;
-      border: 1.5px solid #bfb6a1;
-      background: #ffffff;
-      color: var(--ink-dark);
-      font-weight: 700;
-    }
-    .player-edit-row {
-      background: #ffffff;
-      border: 1.5px solid #d7ccb5;
-      border-radius: 13px;
-      padding: 9px 11px;
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 10px;
-      align-items: center;
-    }
-    .avatar-cycle-btn {
-      width: 42px;
-      height: 42px;
-      border-radius: 50%;
-      border: 2px solid #c9c0ac;
-      background: var(--cream-soft);
-      font-size: 1.38rem;
-      display: grid;
-      place-items: center;
-    }
-    .player-edit-fields { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-    .player-edit-top { display: flex; gap: 7px; align-items: center; }
-    .seat-pos-badge {
-      font-size: 0.68rem;
-      font-weight: 800;
-      padding: 3px 6px;
-      border-radius: 7px;
-      background: var(--cream-soft);
-      color: var(--ink-muted);
-      white-space: nowrap;
-    }
-    .player-edit-top input[type="text"] {
-      flex: 1;
-      min-width: 0;
-      min-height: 36px;
-      padding: 5px 9px;
-      border-radius: 9px;
-      border: 1.5px solid #bfb6a1;
-      background: #ffffff;
-      color: var(--ink-dark);
-      font-weight: 700;
-    }
-    .player-edit-bottom {
-      display: flex;
-      gap: 9px;
-      align-items: center;
-      flex-wrap: wrap;
-      font-size: 0.78rem;
-      font-weight: 700;
-    }
-    .player-edit-bottom select {
-      min-height: 32px;
-      padding: 3px 7px;
-      border-radius: 8px;
-      border: 1.5px solid #bfb6a1;
-      background: #ffffff;
-      color: var(--ink-dark);
-      font-weight: 700;
-    }
-    .stack-input {
-      width: 78px;
-      min-height: 32px;
-      padding: 3px 7px;
-      border-radius: 8px;
-      border: 1.5px solid #bfb6a1;
-      background: #ffffff;
-      color: var(--ink-dark);
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Standings & History */
-    .standings-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
-    .standings-table th, .standings-table td {
-      padding: 8px 6px;
-      text-align: left;
-      border-bottom: 1px solid #dfd6c3;
-      font-variant-numeric: tabular-nums;
-    }
-    .standings-table th {
-      font-size: 0.72rem;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: var(--ink-muted);
-    }
-    .standings-table td.num, .standings-table th.num { text-align: right; }
-    .net-pos { color: #136339; font-weight: 800; }
-    .net-neg { color: #b02a25; font-weight: 800; }
-    .history-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
-    .history-item {
-      background: #ffffff;
-      border: 1.5px solid #dfd6c3;
-      border-radius: 12px;
-      padding: 9px 11px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      font-size: 0.86rem;
-    }
-    .history-time { font-size: 0.74rem; color: var(--ink-muted); font-weight: 600; }
-    .empty-state { text-align: center; padding: 16px 10px; color: var(--ink-muted); font-weight: 600; font-size: 0.9rem; }
-
-    #confettiCanvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 60;
-    }
-
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
       border: 0;
+      border-radius: 6px;
+      background: #fff;
+      color: var(--black);
     }
+    dialog[open] { display: flex; flex-direction: column; }
+    dialog::backdrop { background: rgb(0 0 0 / .75); }
+    dialog header { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px 0 16px; }
+    dialog h1 { margin: 0; font-size: 1.35rem; font-weight: 800; }
+    dialog h2 { margin: 20px 0 8px; font-size: 1.05rem; font-weight: 800; }
+    dialog header button { background: none; }
+    .body { padding: 8px 16px 16px; overflow-y: auto; overscroll-behavior: contain; }
+    .body > p { margin: 0 0 12px; }
 
-    /* Larger tablets & desktops */
-    @media (min-width: 740px) {
-      .table-board { gap: 12px; }
-      .player-card { padding: 12px 14px 11px; gap: 9px; }
-      .avatar-chip { width: 38px; height: 38px; font-size: 1.35rem; }
-      .seat-name { font-size: 1rem; }
-      .center-table { padding: 12px 16px 12px; gap: 10px; }
-      .phase-step { flex-direction: row; gap: 5px; font-size: 0.75rem; min-height: 36px; padding: 5px 6px; }
-      .dock-chip-btn { min-height: 46px; font-size: 0.96rem; }
-      .toolbar-buttons { justify-content: flex-end; gap: 8px; }
-    }
+    .solid { background: var(--black); color: #fff; }
+    .solid:disabled { background: #e6e6e6; color: #6b6b6b; }
+    .plain { background: #e6e6e6; }
+    .danger { background: var(--red); color: #fff; }
+    .wide { width: 100%; min-height: 52px; }
 
-    /* Narrow phones (< 740px): 4-sides gracefully falls back to 2-across-2 */
-    @media (max-width: 739px) {
-      .table-board[data-layout="sides"] {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-template-rows: auto minmax(0, 1fr) auto;
-        grid-template-areas:
-          "seat0 seat1"
-          "center center"
-          "seat3 seat2";
-      }
+    .menu-list button { display: block; width: 100%; min-height: 56px; padding: 0; background: none; border-radius: 0; border-top: 1px solid var(--line); text-align: left; font-size: 1.15rem; }
 
-      .table-board[data-layout="sides"] .seat-slot[data-seat="0"],
-      .table-board[data-layout="sides"] .seat-slot[data-seat="2"] {
-        max-width: none;
-      }
+    .winners { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+    .winner { min-height: 84px; background: var(--bg); color: var(--ink); font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; border: 5px solid var(--bg); }
+    .winner[aria-pressed="true"] { border-color: var(--black); }
+    .winner[aria-pressed="true"]::before { content: "✓ "; }
+    .winner:disabled { background: #e6e6e6; border-color: #e6e6e6; color: #6b6b6b; }
+    .note { min-height: 1.25em; }
 
-      .table-board[data-layout="sides"] .seat-slot[data-seat="1"] .player-card {
-        position: static;
-        left: auto;
-        top: auto;
-        width: 100%;
-        transform: rotate(180deg);
-      }
+    .refill-row { padding: 10px 0; border-top: 1px solid var(--line); }
+    .refill-row div { display: flex; justify-content: space-between; margin-bottom: 8px; }
+    .refill-row span:last-child { color: var(--muted); }
+    .refill-row div + div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 0; }
 
-      .table-board[data-layout="sides"] .seat-slot[data-seat="3"] .player-card {
-        position: static;
-        left: auto;
-        top: auto;
-        width: 100%;
-        transform: none;
-      }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 8px 0; border-top: 1px solid var(--line); text-align: right; }
+    th { border: 0; color: var(--muted); font-size: .9rem; }
+    th:first-child, td:first-child { text-align: left; }
+    ul { margin: 0; padding: 0; list-style: none; }
+    li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
 
-      .table-board[data-layout="sides"] .seat-slot[data-seat="3"],
-      .table-board[data-layout="sides"] .seat-slot[data-seat="1"] {
-        min-height: 0;
-      }
-    }
+    .hand { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+    .hand p { margin: 2px 0 0; font-size: .875rem; font-weight: 500; color: var(--muted); }
+    .cards { display: flex; gap: 3px; }
+    .cards span { width: 26px; padding: 3px 0; border: 1px solid var(--black); border-radius: 3px; font-size: .85rem; line-height: 1.1; text-align: center; }
+    .cards .red { color: var(--red); }
 
-    @media (max-width: 480px) {
-      .field-grid {
-        grid-template-columns: 1fr;
-      }
-      .dock-meta {
-        display: none;
-      }
-      .toolbar-buttons {
-        gap: 4px;
-      }
-      .btn-ghost {
-        padding: 4px 7px;
-        gap: 3px;
-        font-size: 0.7rem;
-        min-height: 32px;
-      }
-      .phase-step {
-        font-size: 0.64rem;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        transition-duration: 0.01ms !important;
-      }
-    }
-
-    @media (forced-colors: active) {
-      .player-card, .center-table, dialog, .dock-chip-btn, .btn-primary, .btn-ghost, .phase-step {
-        border: 2px solid ButtonText;
-      }
-    }
+    .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    label { display: grid; gap: 4px; font-size: .9rem; }
+    input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid #767676; border-radius: 6px; background: #fff; font-size: 16px; }
+    .check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 1rem; }
+    .check input { width: 22px; height: 22px; accent-color: var(--black); }
+    .player-edit { display: grid; grid-template-columns: 48px 1fr 1fr; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .player-edit button { grid-row: span 2; padding: 0; background: #e6e6e6; font-size: 1.6rem; }
+    .player-edit input[type=text] { grid-column: span 2; }
+    .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 8px; }
   </style>
 </head>
 <body>
-  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
-
-  <main class="table-board" id="tableBoard" data-layout="across">
-    <div class="seat-slot" data-seat="0" id="seatSlot0"></div>
-    <div class="seat-slot" data-seat="1" id="seatSlot1"></div>
-
-    <section class="center-table" aria-label="Center pot, phases, and dealer controls">
-      <!-- Mirrored summary strip facing players across the table -->
-      <div class="mirror-strip" id="mirrorStrip" aria-hidden="true">
-        <div class="mirror-left">
-          <span>POT:</span>
-          <span class="mirror-pot-val" id="mirrorPotVal">0 chips</span>
-          <span id="mirrorToCall" style="font-size:0.7rem;opacity:0.86;"></span>
-        </div>
-        <div class="mirror-phase" id="mirrorPhaseTitle">1. Ante Up</div>
+  <main class="table">
+    <div class="top">
+      <div class="pot">
+        <div class="pot-amount" id="pot"></div>
+        <p class="status" id="status" role="status"></p>
       </div>
-
-      <!-- 6-Phase 5-Card Draw Stepper -->
-      <div class="phase-stepper" id="phaseStepper" role="tablist" aria-label="Hand phases"></div>
-
-      <!-- Pot Total + Primary Advance Button -->
-      <div class="pot-and-cta">
-        <div class="pot-cluster">
-          <div class="pot-chip-icon" aria-hidden="true">
-            <svg viewBox="0 0 32 32" fill="none">
-              <circle cx="16" cy="16" r="14" fill="#e0b354" stroke="#f7df9d" stroke-width="2"/>
-              <circle cx="16" cy="16" r="14" stroke="#271a04" stroke-width="2" stroke-dasharray="3.5 3.5" opacity="0.5"/>
-              <circle cx="16" cy="16" r="8.5" fill="#b8322c" stroke="#faf6ec" stroke-width="1.6"/>
-              <path d="M16 10.6l1.55 3.14 3.46.5-2.5 2.44.59 3.45L16 18.5l-3.1 1.63.59-3.45-2.5-2.44 3.46-.5L16 10.6z" fill="#f4cd73"/>
-            </svg>
-          </div>
-          <div class="pot-numbers">
-            <span class="pot-kicker" id="roundLabel">Hand 1</span>
-            <div class="pot-amount" id="potAmount">
-              <span id="potValueText">0</span>
-              <span class="pot-unit" id="potUnitText">chips</span>
-            </div>
-          </div>
-        </div>
-
-        <button type="button" class="btn-primary" id="btnPhaseAction">Collect Ante (+5) →</button>
+      <div class="top-actions">
+        <button type="button" class="ante" id="ante"></button>
+        <button type="button" class="pay" id="pay">Pay winner</button>
       </div>
-
-      <!-- Contextual Phase Panel / Upright Dealer Control Dock -->
-      <div class="dealer-dock" id="dealerDock" aria-label="Dealer controls"></div>
-
-      <!-- 5-Button Utility Toolbar -->
-      <div class="dealer-toolbar">
-        <nav class="toolbar-buttons" aria-label="Dealer tools">
-          <button type="button" class="btn-ghost" id="btnUndo" disabled aria-label="Undo last action">
-            <span aria-hidden="true">↩</span><span>Undo</span>
-          </button>
-          <button type="button" class="btn-ghost" id="btnLayout" aria-label="Switch table seating orientation">
-            <span aria-hidden="true" id="layoutIcon">⇅</span><span id="layoutLabel">Across</span>
-          </button>
-          <button type="button" class="btn-ghost" id="btnHands">
-            <span aria-hidden="true">🃏</span><span>Hands</span>
-          </button>
-          <button type="button" class="btn-ghost" id="btnHistory">
-            <span aria-hidden="true">🏆</span><span>Scores</span>
-          </button>
-          <button type="button" class="btn-ghost" id="btnSettings">
-            <span aria-hidden="true">⚙</span><span>Setup</span>
-          </button>
-        </nav>
-      </div>
-    </section>
-
-    <div class="seat-slot" data-seat="3" id="seatSlot3"></div>
-    <div class="seat-slot" data-seat="2" id="seatSlot2"></div>
+    </div>
+    <div class="seats" id="seats"></div>
+    <div class="bottom">
+      <button type="button" id="undo">Undo</button>
+      <button type="button" data-open="menuDialog">Menu</button>
+    </div>
   </main>
 
-  <div class="toast-region" aria-live="polite" aria-atomic="true">
-    <div class="toast" id="toastEl"></div>
-  </div>
-  <div class="sr-only" id="liveAnnouncer" aria-live="polite" aria-atomic="true"></div>
-
-  <!-- Award / Split Pot Dialog -->
-  <dialog id="awardDialog" closedby="any" aria-labelledby="awardTitle">
-    <div class="dialog-header">
-      <h1 id="awardTitle">Who Won the Hand?</h1>
-      <button type="button" class="dialog-close" data-close-dialog="awardDialog" aria-label="Close">×</button>
-    </div>
-    <div class="dialog-body">
-      <p style="margin:0;color:var(--ink-muted);font-weight:600;font-size:0.9rem;">
-        Tap one winner, or tap multiple players to split the pot evenly.
-      </p>
-      <div class="winner-grid" id="winnerGrid"></div>
-      <div class="payout-preview" id="payoutPreview">Select at least one winner to see payout.</div>
-      <label class="checkbox-row" id="remainderRow" hidden>
-        <input type="checkbox" id="keepRemainderCheck" checked>
-        <span>Keep odd remainder in pot for next hand</span>
-      </label>
-    </div>
-    <div class="dialog-footer">
-      <button type="button" class="dialog-btn-cancel" data-close-dialog="awardDialog" autofocus>Cancel</button>
-      <button type="button" class="dialog-btn-confirm" id="btnConfirmAward" disabled>Give Winnings</button>
+  <dialog id="menuDialog" aria-labelledby="menuTitle">
+    <header><h1 id="menuTitle">Menu</h1><button type="button" data-close>Close</button></header>
+    <div class="body menu-list">
+      <button type="button" data-open="handsDialog">Hand rankings</button>
+      <button type="button" data-open="scoresDialog">Scores</button>
+      <button type="button" data-open="refillDialog">Refill</button>
+      <button type="button" data-open="setupDialog">Setup</button>
     </div>
   </dialog>
 
-  <!-- Poker Hand Rankings Cheat Sheet Dialog -->
-  <dialog id="handsDialog" closedby="any" aria-labelledby="handsTitle">
-    <div class="dialog-header">
-      <h1 id="handsTitle">5-Card Poker Hand Rankings</h1>
-      <button type="button" class="dialog-close" data-close-dialog="handsDialog" aria-label="Close">×</button>
-    </div>
-    <div class="dialog-body">
-      <p style="margin:0;color:var(--ink-muted);font-weight:600;font-size:0.86rem;">
-        Best hand at the top (#1) down to lowest (#10).
-      </p>
-      <div class="hands-list" id="handsList"></div>
-    </div>
-    <div class="dialog-footer">
-      <button type="button" class="dialog-btn-cancel" data-close-dialog="handsDialog" autofocus>Got It!</button>
+  <dialog id="payDialog" aria-labelledby="payTitle">
+    <header><h1 id="payTitle">Who won?</h1><button type="button" data-close>Close</button></header>
+    <div class="body">
+      <p>Pick more than one to split.</p>
+      <div class="winners" id="winners"></div>
+      <p class="note" id="payNote"></p>
+      <button type="button" class="solid wide" id="payConfirm"></button>
     </div>
   </dialog>
 
-  <!-- Scores & History Dialog -->
-  <dialog id="historyDialog" closedby="any" aria-labelledby="historyTitle">
-    <div class="dialog-header">
-      <h1 id="historyTitle">Scores &amp; Hand History</h1>
-      <button type="button" class="dialog-close" data-close-dialog="historyDialog" aria-label="Close">×</button>
-    </div>
-    <div class="dialog-body">
-      <div class="form-section">
-        <h2>Standings</h2>
-        <table class="standings-table">
-          <thead>
-            <tr>
-              <th>Player</th>
-              <th class="num">Wins</th>
-              <th class="num">Stack</th>
-              <th class="num">Net</th>
-            </tr>
-          </thead>
-          <tbody id="standingsBody"></tbody>
-        </table>
-      </div>
-      <div class="form-section">
-        <h2>Recent Hands &amp; Refills</h2>
-        <ul class="history-list" id="historyList"></ul>
-      </div>
-    </div>
-    <div class="dialog-footer">
-      <button type="button" class="dialog-btn-cancel" data-close-dialog="historyDialog" autofocus>Done</button>
+  <dialog id="handsDialog" aria-labelledby="handsTitle">
+    <header><h1 id="handsTitle">Hand rankings</h1><button type="button" data-close>Close</button></header>
+    <div class="body" id="handsList"></div>
+  </dialog>
+
+  <dialog id="scoresDialog" aria-labelledby="scoresTitle">
+    <header><h1 id="scoresTitle">Scores</h1><button type="button" data-close>Close</button></header>
+    <div class="body">
+      <table>
+        <thead><tr><th>Player</th><th>Wins</th><th>Stack</th><th>Net</th></tr></thead>
+        <tbody id="standings"></tbody>
+      </table>
+      <h2>History</h2>
+      <ul id="history"></ul>
     </div>
   </dialog>
 
-  <!-- Setup & Players Dialog -->
-  <dialog id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
-    <div class="dialog-header">
-      <h1 id="settingsTitle">Table Setup &amp; Seats</h1>
-      <button type="button" class="dialog-close" data-close-dialog="settingsDialog" aria-label="Close">×</button>
-    </div>
-    <form id="settingsForm" class="dialog-body">
-      <div class="form-section">
-        <h2>Game &amp; Table</h2>
-        <div class="field-grid">
-          <div class="field">
-            <label for="layoutSelect">Table View</label>
-            <select id="layoutSelect">
-              <option value="across">2 Across 2 (Top 180°)</option>
-              <option value="sides">4 Sides (N / E / S / W)</option>
-              <option value="upright">All Upright (Flat)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="currencySelect">Display Mode</label>
-            <select id="currencySelect">
-              <option value="chips">Play Chips (🪙)</option>
-              <option value="dollars">Dollars ($)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="stakesSelect">Quick Bet Buttons</label>
-            <select id="stakesSelect">
-              <option value="kids">Small Stakes (1, 2, 5, 10)</option>
-              <option value="classic">Classic (1, 5, 10, 25)</option>
-              <option value="big">Big Table (5, 10, 25, 50)</option>
-              <option value="quarters">Quarters ($0.25, $0.50, $1, $2)</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="startingStackInput">Starting Stack</label>
-            <input id="startingStackInput" type="number" min="1" max="10000" step="1" required>
-          </div>
-          <div class="field">
-            <label for="anteInput">Default Ante</label>
-            <input id="anteInput" type="number" min="0.25" max="1000" step="any" required>
-          </div>
-          <div class="field" style="justify-content:end;">
-            <label class="checkbox-row" style="min-height:40px;">
-              <input type="checkbox" id="soundCheck">
-              <span>Sound effects</span>
-            </label>
-          </div>
-        </div>
-      </div>
+  <dialog id="refillDialog" aria-labelledby="refillTitle">
+    <header><h1 id="refillTitle">Refill</h1><button type="button" data-close>Close</button></header>
+    <div class="body" id="refillList"></div>
+  </dialog>
 
-      <div class="form-section">
-        <h2>Seats Around the Table</h2>
-        <div id="playerEditors" style="display:flex;flex-direction:column;gap:8px;"></div>
+  <dialog id="setupDialog" aria-labelledby="setupTitle">
+    <header><h1 id="setupTitle">Setup</h1><button type="button" data-close>Cancel</button></header>
+    <form class="body" id="setupForm">
+      <div id="playerEditors"></div>
+      <div class="fields">
+        <label>Show amounts as
+          <select id="currency"><option value="chips">Chips</option><option value="dollars">Dollars</option></select>
+        </label>
+        <label>Bet buttons
+          <select id="stakes">
+            <option value="kids">1, 2, 5, 10</option>
+            <option value="classic">1, 5, 10, 25</option>
+            <option value="big">5, 10, 25, 50</option>
+            <option value="quarters">$0.25, $0.50, $1, $2</option>
+          </select>
+        </label>
+        <label>Ante <input id="anteInput" type="number" inputmode="decimal" min="0.25" max="1000" step="any" required></label>
+        <label>Starting stack <input id="startInput" type="number" inputmode="decimal" min="1" max="10000" step="any" required></label>
       </div>
-
-      <div class="form-section" style="padding-top:6px;border-top:1.5px solid var(--cream-soft);">
-        <h2>Utilities</h2>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" class="dialog-btn-cancel" id="btnReturnPot" style="font-size:0.84rem;">
-            Return Pot to Players
-          </button>
-          <button type="button" class="dialog-btn-danger" id="btnOpenReset" style="font-size:0.84rem;">
-            New Game (Reset Stacks)
-          </button>
-        </div>
+      <label class="check"><input type="checkbox" id="sound"> Sound</label>
+      <button type="submit" class="solid wide">Save</button>
+      <div class="button-row">
+        <button type="button" class="plain" id="returnBets">Return bets</button>
+        <button type="button" class="plain" data-open="resetDialog">New game</button>
       </div>
     </form>
-    <div class="dialog-footer">
-      <button type="button" class="dialog-btn-cancel" data-close-dialog="settingsDialog">Cancel</button>
-      <button type="submit" form="settingsForm" class="dialog-btn-confirm" id="btnSaveSettings">Save Changes</button>
-    </div>
   </dialog>
 
-  <!-- Confirm Reset Dialog -->
-  <dialog id="resetDialog" closedby="any" aria-labelledby="resetTitle">
-    <div class="dialog-header">
-      <h1 id="resetTitle">Start a Fresh Game?</h1>
-      <button type="button" class="dialog-close" data-close-dialog="resetDialog" aria-label="Close">×</button>
-    </div>
-    <div class="dialog-body">
-      <p style="margin:0;line-height:1.45;font-weight:600;color:var(--ink-dark);">
-        This resets every player back to the starting stack, clears the pot, and returns to Hand 1 (Ante). Names, avatars, and settings stay saved.
-      </p>
-    </div>
-    <div class="dialog-footer">
-      <button type="button" class="dialog-btn-cancel" data-close-dialog="resetDialog" autofocus>Keep Current Game</button>
-      <button type="button" class="dialog-btn-danger" id="btnConfirmReset">Reset Game</button>
-    </div>
-  </dialog>
-
-  <!-- Quick Refill Dialog -->
-  <dialog id="refillDialog" closedby="any" aria-labelledby="refillTitle">
-    <div class="dialog-header">
-      <h1 id="refillTitle">Refill Chips</h1>
-      <button type="button" class="dialog-close" data-close-dialog="refillDialog" aria-label="Close">×</button>
-    </div>
-    <div class="dialog-body">
-      <p id="refillDesc" style="margin:0;font-weight:600;color:var(--ink-muted);"></p>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;" id="refillPresets"></div>
-    </div>
-    <div class="dialog-footer">
-      <button type="button" class="dialog-btn-cancel" data-close-dialog="refillDialog" autofocus>Cancel</button>
+  <dialog id="resetDialog" aria-labelledby="resetTitle">
+    <header><h1 id="resetTitle">Start a new game?</h1></header>
+    <div class="body">
+      <p>This empties the pot, clears the scores and gives everyone a fresh starting stack.</p>
+      <div class="button-row">
+        <button type="button" class="plain" data-close>Cancel</button>
+        <button type="button" class="danger" id="resetConfirm">New game</button>
+      </div>
     </div>
   </dialog>
 
   <script>
-    (() => {
-      'use strict';
+  (() => {
+    'use strict';
 
-      const STORAGE_KEY = 'tablePotState_v2';
-      const MAX_UNDO = 50;
+    // All amounts are stored in hundredths.
+    const STORAGE_KEY = 'tablePotState_v3';
+    const OLD_STORAGE_KEY = 'tablePotState_v2';
+    const MAX_UNDO = 50;
+    const MAX_HISTORY = 60;
 
-      const AVATARS = ['👑', '🦉', '🦖', '🦊', '🐼', '🚀', '🦁', '🦄', '🐙', '🐱', '🐉', '🐻', '🐸', '⭐'];
+    const AVATARS = ['👑', '🦉', '🦖', '🦊', '🐼', '🚀', '🦁', '🦄', '🐙', '🐱', '🐉', '🐻', '🐸', '⭐'];
 
-      const COLOR_THEMES = [
-        { id: 'crimson', label: 'Red',    hex: 'var(--p-crimson)', bg: 'var(--p-crimson-bg)' },
-        { id: 'amber',   label: 'Gold',   hex: 'var(--p-amber)',   bg: 'var(--p-amber-bg)' },
-        { id: 'emerald', label: 'Green',  hex: 'var(--p-emerald)', bg: 'var(--p-emerald-bg)' },
-        { id: 'cobalt',  label: 'Blue',   hex: 'var(--p-cobalt)',  bg: 'var(--p-cobalt-bg)' },
-        { id: 'plum',    label: 'Plum',   hex: 'var(--p-plum)',    bg: 'var(--p-plum-bg)' },
-        { id: 'teal',    label: 'Teal',   hex: 'var(--p-teal)',    bg: 'var(--p-teal-bg)' }
-      ];
+    const COLORS = {
+      crimson: { label: 'Red',    bg: '#c62f28', ink: '#fff' },
+      amber:   { label: 'Yellow', bg: '#f5b914', ink: '#141414' },
+      emerald: { label: 'Green',  bg: '#17753f', ink: '#fff' },
+      cobalt:  { label: 'Blue',   bg: '#1c57b8', ink: '#fff' },
+      plum:    { label: 'Purple', bg: '#7b3a9b', ink: '#fff' },
+      teal:    { label: 'Teal',   bg: '#0b737c', ink: '#fff' }
+    };
 
-      const SEAT_LABELS = {
-        across:  ['Top Left (180°)', 'Top Right (180°)', 'Bottom Right', 'Bottom Left'],
-        sides:   ['Top (180°)',      'Right (-90°)',     'Bottom',       'Left (+90°)'],
-        upright: ['Seat 1',          'Seat 2',           'Seat 3',       'Seat 4']
+    const STAKES = {
+      kids:     { chips: [100, 200, 500, 1000],   ante: 200, start: 5000,  step: 100 },
+      classic:  { chips: [100, 500, 1000, 2500],  ante: 500, start: 10000, step: 100 },
+      big:      { chips: [500, 1000, 2500, 5000], ante: 500, start: 20000, step: 100 },
+      quarters: { chips: [25, 50, 100, 200],      ante: 25,  start: 1000,  step: 25 }
+    };
+
+    const HAND_RANKINGS = [
+      { rank: 1,  name: 'Royal Flush',     desc: '10, J, Q, K, A all in the same suit', cards: [['10','♠'], ['J','♠'], ['Q','♠'], ['K','♠'], ['A','♠']] },
+      { rank: 2,  name: 'Straight Flush',  desc: '5 cards in a row, all the same suit.',              cards: [['5','♥',1], ['6','♥',1], ['7','♥',1], ['8','♥',1], ['9','♥',1]] },
+      { rank: 3,  name: 'Four of a Kind',  desc: '4 cards of the same number or face.',               cards: [['K','♠'], ['K','♥',1], ['K','♦',1], ['K','♣'], ['4','♠']] },
+      { rank: 4,  name: 'Full House',      desc: '3 of a kind plus a pair.',                          cards: [['9','♣'], ['9','♦',1], ['9','♠'], ['Q','♥',1], ['Q','♣']] },
+      { rank: 5,  name: 'Flush',           desc: 'Any 5 cards all of the same suit.',                 cards: [['2','♦',1], ['5','♦',1], ['8','♦',1], ['J','♦',1], ['A','♦',1]] },
+      { rank: 6,  name: 'Straight',        desc: '5 cards in counting order (any suits).',            cards: [['4','♠'], ['5','♥',1], ['6','♣'], ['7','♦',1], ['8','♠']] },
+      { rank: 7,  name: 'Three of a Kind', desc: '3 cards of the same number or face.',               cards: [['7','♠'], ['7','♥',1], ['7','♦',1], ['J','♣'], ['3','♠']] },
+      { rank: 8,  name: 'Two Pair',        desc: '2 different pairs in your 5 cards.',                cards: [['10','♠'], ['10','♥',1], ['4','♣'], ['4','♦',1], ['A','♠']] },
+      { rank: 9,  name: 'One Pair',        desc: '2 cards of the same number or face.',               cards: [['J','♠'], ['J','♥',1], ['9','♣'], ['5','♦',1], ['2','♠']] },
+      { rank: 10, name: 'High Card',       desc: 'No match — highest single card wins (Ace is highest).', cards: [['A','♥',1], ['Q','♠'], ['8','♣'], ['6','♦',1], ['3','♠']] }
+    ];
+
+    const $ = (id) => document.getElementById(id);
+    const seatsEl = $('seats');
+
+    function defaultState() {
+      const player = (name, avatar, color) =>
+        ({ name, avatar, color, stack: 10000, buyIn: 10000, handBet: 0, folded: false, wins: 0 });
+      return {
+        settings: { currency: 'chips', stakes: 'classic', startingStack: 10000, ante: 500, sound: true },
+        round: 1,
+        anted: false,
+        pot: 0,
+        players: [
+          player('Player 1', '🦖', 'cobalt'),
+          player('Player 2', '🦊', 'crimson'),
+          player('Player 3', '👑', 'amber'),
+          player('Player 4', '🦉', 'emerald')
+        ],
+        history: []
       };
+    }
 
-      const LAYOUT_CYCLE = [
-        { id: 'across',  icon: '⇅', label: 'Across' },
-        { id: 'sides',   icon: '✥', label: '4-Sides' },
-        { id: 'upright', icon: '▤', label: 'Flat' }
-      ];
+    function loadState() {
+      const def = defaultState();
+      try {
+        let saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (!saved) {
+          saved = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY));
+          if (!saved) return def;
+          // v2 stored seats clockwise; keep the order they had on screen.
+          const [a, b, c, d] = saved.players;
+          saved.players = [a, b, d, c];
+          saved.anted = saved.phaseIndex > 0;
+        }
+        if (saved.players.length !== 4 || !saved.players.every(Boolean)) return def;
 
-      const STAKES_PRESETS = {
-        kids:     { label: 'Small Stakes', chips: [100, 200, 500, 1000],  defaultAnte: 200, defaultStart: 5000, step: 100 },
-        classic:  { label: 'Classic',      chips: [100, 500, 1000, 2500], defaultAnte: 500, defaultStart: 10000, step: 100 },
-        big:      { label: 'Big Table',    chips: [500, 1000, 2500, 5000], defaultAnte: 500, defaultStart: 20000, step: 100 },
-        quarters: { label: 'Quarters',     chips: [25, 50, 100, 200],     defaultAnte: 25,  defaultStart: 1000, step: 25 }
-      };
-
-      // Fixed 6-phase 5-Card Draw flow (Draw is a simple reminder step, no swap tracking)
-      const PHASES = [
-        { id: 'ante',     short: 'Ante',  title: '1. Ante Up',   kind: 'ante',     cta: (s) => `Collect Ante (+${formatAmount(s.settings.ante, { compact: true })}) →` },
-        { id: 'deal',     short: 'Deal',  title: '2. Deal 5',    kind: 'deal',     cta: () => 'Start First Bet →' },
-        { id: 'bet1',     short: 'Bet 1', title: '3. First Bet', kind: 'bet',      cta: () => 'Next: Draw →' },
-        { id: 'draw',     short: 'Draw',  title: '4. Draw',      kind: 'draw',     cta: () => 'Start Final Bet →' },
-        { id: 'bet2',     short: 'Bet 2', title: '5. Final Bet', kind: 'bet',      cta: () => 'Showdown 🏆' },
-        { id: 'showdown', short: 'Show',  title: '6. Showdown',  kind: 'showdown', cta: () => 'Start Next Hand →' }
-      ];
-
-      const HAND_RANKINGS = [
-        { rank: 1,  name: 'Royal Flush',     desc: '10, J, Q, K, A all in the same suit — unbeatable!', cards: [['10','♠'], ['J','♠'], ['Q','♠'], ['K','♠'], ['A','♠']] },
-        { rank: 2,  name: 'Straight Flush',  desc: '5 cards in a row, all the same suit.',              cards: [['5','♥',1], ['6','♥',1], ['7','♥',1], ['8','♥',1], ['9','♥',1]] },
-        { rank: 3,  name: 'Four of a Kind',  desc: '4 cards of the same number or face.',               cards: [['K','♠'], ['K','♥',1], ['K','♦',1], ['K','♣'], ['4','♠']] },
-        { rank: 4,  name: 'Full House',      desc: '3 of a kind PLUS a pair!',                          cards: [['9','♣'], ['9','♦',1], ['9','♠'], ['Q','♥',1], ['Q','♣']] },
-        { rank: 5,  name: 'Flush',           desc: 'Any 5 cards all of the same suit.',                 cards: [['2','♦',1], ['5','♦',1], ['8','♦',1], ['J','♦',1], ['A','♦',1]] },
-        { rank: 6,  name: 'Straight',        desc: '5 cards in counting order (any suits).',            cards: [['4','♠'], ['5','♥',1], ['6','♣'], ['7','♦',1], ['8','♠']] },
-        { rank: 7,  name: 'Three of a Kind', desc: '3 cards of the same number or face.',               cards: [['7','♠'], ['7','♥',1], ['7','♦',1], ['J','♣'], ['3','♠']] },
-        { rank: 8,  name: 'Two Pair',        desc: '2 different pairs in your 5 cards.',                cards: [['10','♠'], ['10','♥',1], ['4','♣'], ['4','♦',1], ['A','♠']] },
-        { rank: 9,  name: 'One Pair',        desc: '2 cards of the same number or face.',               cards: [['J','♠'], ['J','♥',1], ['9','♣'], ['5','♦',1], ['2','♠']] },
-        { rank: 10, name: 'High Card',       desc: 'No match — highest single card wins (Ace is highest).', cards: [['A','♥',1], ['Q','♠'], ['8','♣'], ['6','♦',1], ['3','♠']] }
-      ];
-
-      function createDefaultState() {
-        return {
+        const amount = (v) => Math.max(0, Math.round(Number(v) || 0));
+        const s = saved.settings || {};
+        const state = {
           settings: {
-            layout: 'across',
-            currency: 'chips',
-            stakes: 'classic',
-            startingStack: 10000,
-            ante: 500,
-            sound: true
+            currency: s.currency === 'dollars' ? 'dollars' : 'chips',
+            stakes: Object.hasOwn(STAKES, s.stakes) ? s.stakes : 'classic',
+            startingStack: amount(s.startingStack) || def.settings.startingStack,
+            ante: amount(s.ante) || def.settings.ante,
+            sound: s.sound !== false
           },
-          round: 1,
-          phaseIndex: 0,
-          pot: 0,
-          players: [
-            { id: 'p0', name: 'Kid 1',    avatar: '🦖', color: 'crimson', stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, folded: false, wins: 0 },
-            { id: 'p1', name: 'Kid 2',    avatar: '🦊', color: 'amber',   stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, folded: false, wins: 0 },
-            { id: 'p2', name: 'Player 2', avatar: '🦉', color: 'emerald', stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, folded: false, wins: 0 },
-            { id: 'p3', name: 'Player 1', avatar: '👑', color: 'cobalt',  stack: 10000, buyIn: 10000, handBet: 0, phaseBet: 0, folded: false, wins: 0 }
-          ],
-          history: []
+          round: Math.max(1, amount(saved.round)),
+          anted: Boolean(saved.anted),
+          pot: amount(saved.pot),
+          players: saved.players.map((p, i) => ({
+            name: String(p.name || '').trim() || def.players[i].name,
+            avatar: AVATARS.includes(p.avatar) ? p.avatar : def.players[i].avatar,
+            color: Object.hasOwn(COLORS, p.color) ? p.color : def.players[i].color,
+            stack: amount(p.stack),
+            buyIn: amount(p.buyIn),
+            handBet: amount(p.handBet),
+            folded: Boolean(p.folded),
+            wins: amount(p.wins)
+          })),
+          history: Array.isArray(saved.history) ? saved.history.slice(0, MAX_HISTORY) : []
         };
-      }
 
-      let state = loadState();
-      let selectedSeat = 0;
-      let undoStack = [];
-      let selectedWinners = new Set();
-      let toastTimer = null;
-      let audioCtx = null;
-      let lastWonIds = new Set();
-
-      const $ = (id) => document.getElementById(id);
-      const tableBoard = $('tableBoard');
-      const phaseStepper = $('phaseStepper');
-      const potValueText = $('potValueText');
-      const potUnitText = $('potUnitText');
-      const potAmountEl = $('potAmount');
-      const roundLabel = $('roundLabel');
-      const btnPhaseAction = $('btnPhaseAction');
-      const dealerDock = $('dealerDock');
-      const mirrorPotVal = $('mirrorPotVal');
-      const mirrorToCall = $('mirrorToCall');
-      const mirrorPhaseTitle = $('mirrorPhaseTitle');
-      const btnUndo = $('btnUndo');
-      const layoutIcon = $('layoutIcon');
-      const layoutLabel = $('layoutLabel');
-      const toastEl = $('toastEl');
-      const liveAnnouncer = $('liveAnnouncer');
-
-      const awardDialog = $('awardDialog');
-      const handsDialog = $('handsDialog');
-      const historyDialog = $('historyDialog');
-      const settingsDialog = $('settingsDialog');
-      const resetDialog = $('resetDialog');
-      const refillDialog = $('refillDialog');
-
-      function loadState() {
-        try {
-          const raw = localStorage.getItem(STORAGE_KEY);
-          if (!raw) return createDefaultState();
-          const parsed = JSON.parse(raw);
-          if (!parsed || !Array.isArray(parsed.players) || parsed.players.length !== 4) {
-            return createDefaultState();
-          }
-          const def = createDefaultState();
-          const rawSettings = parsed.settings || {};
-          const layout = LAYOUT_CYCLE.some((l) => l.id === rawSettings.layout) ? rawSettings.layout : 'across';
-          const currency = rawSettings.currency === 'dollars' ? 'dollars' : 'chips';
-          const stakes = STAKES_PRESETS[rawSettings.stakes] ? rawSettings.stakes : 'classic';
-          return {
-            settings: {
-              layout,
-              currency,
-              stakes,
-              startingStack: Math.max(100, Math.round(Number(rawSettings.startingStack) || def.settings.startingStack)),
-              ante: Math.max(25, Math.round(Number(rawSettings.ante) || def.settings.ante)),
-              sound: rawSettings.sound !== false
-            },
-            round: typeof parsed.round === 'number' && parsed.round >= 1 ? parsed.round : 1,
-            phaseIndex: Math.max(0, Math.min(PHASES.length - 1, Number(parsed.phaseIndex) || 0)),
-            pot: Math.max(0, Math.round(Number(parsed.pot) || 0)),
-            players: parsed.players.map((p, idx) => ({
-              id: typeof p.id === 'string' ? p.id : def.players[idx].id,
-              name: typeof p.name === 'string' && p.name.trim() ? p.name.trim() : def.players[idx].name,
-              avatar: AVATARS.includes(p.avatar) ? p.avatar : def.players[idx].avatar,
-              color: COLOR_THEMES.some((c) => c.id === p.color) ? p.color : def.players[idx].color,
-              stack: Math.max(0, Math.round(Number(p.stack) || 0)),
-              buyIn: Math.max(0, Math.round(Number(p.buyIn) || 0)),
-              handBet: Math.max(0, Math.round(Number(p.handBet) || 0)),
-              phaseBet: Math.max(0, Math.round(Number(p.phaseBet) || 0)),
-              folded: Boolean(p.folded),
-              wins: Math.max(0, Math.round(Number(p.wins) || 0))
-            })),
-            history: Array.isArray(parsed.history) ? parsed.history.slice(0, 60) : []
-          };
-        } catch {
-          return createDefaultState();
+        // Every player gets their own color.
+        const used = new Set();
+        const repeats = state.players.filter((p) => used.has(p.color) || !used.add(p.color));
+        for (const p of repeats) {
+          p.color = ['amber', ...Object.keys(COLORS)].find((c) => !used.has(c));
+          used.add(p.color);
         }
+        return state;
+      } catch {
+        return def;
       }
+    }
 
-      function saveState() {
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch {
-          // Ignore storage quota errors in private mode
+    let state = loadState();
+    const undoStack = [];
+    const winners = new Set();
+    let statusTimer = null;
+
+    // Every change to the game goes through here so it can be undone.
+    function act(label, change, { message = label, sound = 'chip' } = {}) {
+      undoStack.push({ label, snapshot: structuredClone(state) });
+      if (undoStack.length > MAX_UNDO) undoStack.shift();
+      change();
+      commit(message, sound);
+    }
+
+    function commit(message, sound) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch { /* Storage can be unavailable in private mode. */ }
+      play(sound);
+      render();
+      say(message);
+    }
+
+    function say(message) {
+      clearTimeout(statusTimer);
+      $('status').textContent = message;
+      statusTimer = setTimeout(showHand, 4000);
+    }
+
+    function showHand() {
+      $('status').textContent = `Hand ${state.round}`;
+    }
+
+    function money(units, { short = false, signed = false } = {}) {
+      const abs = Math.abs(units);
+      const cents = abs % 100 !== 0 ||
+        (!short && state.settings.currency === 'dollars' && state.settings.stakes === 'quarters');
+      const digits = cents ? 2 : 0;
+      const number = (abs / 100).toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+      const sign = units < 0 ? '−' : (signed && units > 0 ? '+' : '');
+      return sign + (state.settings.currency === 'dollars' ? '$' : '') + number;
+    }
+
+    const NOTES = {
+      chip: [[900, 0, 0.07]],
+      undo: [[430, 0, 0.1]],
+      win:  [[523, 0, 0.28], [659, 0.08, 0.28], [784, 0.16, 0.28], [1047, 0.24, 0.28]]
+    };
+    let audio = null;
+
+    function play(sound) {
+      if (!state.settings.sound || !NOTES[sound]) return;
+      try {
+        audio ??= new (window.AudioContext || window.webkitAudioContext)();
+        if (audio.state !== 'running') audio.resume();
+        for (const [freq, delay, length] of NOTES[sound]) {
+          const at = audio.currentTime + delay;
+          const osc = audio.createOscillator();
+          const gain = audio.createGain();
+          osc.type = 'triangle';
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.11, at);
+          gain.gain.exponentialRampToValueAtTime(0.001, at + length);
+          osc.connect(gain).connect(audio.destination);
+          osc.start(at);
+          osc.stop(at + length);
         }
-      }
+      } catch { /* Audio unavailable. */ }
+    }
 
-      function pushUndo(label) {
-        undoStack.push({ snapshot: JSON.parse(JSON.stringify(state)), selectedSeat, label });
-        if (undoStack.length > MAX_UNDO) undoStack.shift();
-      }
+    // Game actions
+    function putIn(p, amount) {
+      p.stack -= amount;
+      p.handBet += amount;
+      state.pot += amount;
+    }
 
-      function getCurrentPhase() {
-        return PHASES[Math.min(state.phaseIndex, PHASES.length - 1)];
-      }
+    // A player with less than the smallest chip can still bet what is left.
+    function chipAmount(p, i) {
+      const { chips } = STAKES[state.settings.stakes];
+      return i === 0 && p.stack > 0 && p.stack < chips[0] ? p.stack : chips[i];
+    }
 
-      function hasAnyFractional() {
-        if (state.settings.stakes === 'quarters') return true;
-        if (state.pot % 100 !== 0 || state.settings.ante % 100 !== 0) return true;
-        return state.players.some((p) => p.stack % 100 !== 0 || p.handBet % 100 !== 0 || p.phaseBet % 100 !== 0);
-      }
+    function bet(p, i) {
+      const amount = chipAmount(p, i);
+      if (p.folded || amount > p.stack) return;
+      act(`${p.name} +${money(amount, { short: true })}`, () => putIn(p, amount));
+    }
 
-      function formatAmount(units100, { signed = false, compact = false } = {}) {
-        const mode = state.settings.currency;
-        const abs = Math.abs(units100);
-        const sign = units100 < 0 ? '−' : (signed && units100 > 0 ? '+' : '');
-        const val = abs / 100;
-        const showDecimals = abs % 100 !== 0 || (mode === 'dollars' && !compact && hasAnyFractional());
-        const numStr = showDecimals
-          ? val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-          : Math.round(val).toLocaleString();
-        return mode === 'dollars' ? `${sign}$${numStr}` : `${sign}${numStr}`;
-      }
+    function toggleFold(p) {
+      act(p.folded ? `${p.name} is back in` : `${p.name} folded`, () => { p.folded = !p.folded; });
+    }
 
-      function formatWithUnit(units100) {
-        const base = formatAmount(units100);
-        if (state.settings.currency === 'dollars') return base;
-        return `${base} ${units100 === 100 ? 'chip' : 'chips'}`;
-      }
-
-      function getColorTheme(colorId) {
-        return COLOR_THEMES.find((c) => c.id === colorId) || COLOR_THEMES[0];
-      }
-
-      function getActivePreset() {
-        return STAKES_PRESETS[state.settings.stakes] || STAKES_PRESETS.classic;
-      }
-
-      function getHighestPhaseBet() {
-        return state.players.reduce((max, p) => Math.max(max, p.phaseBet), 0);
-      }
-
-      function getActivePlayers() {
-        return state.players.filter((p) => !p.folded);
-      }
-
-      function findNextActiveSeat(startIndex) {
-        for (let offset = 1; offset <= 4; offset++) {
-          const idx = (startIndex + offset) % 4;
-          const p = state.players[idx];
-          if (!p.folded && p.stack > 0) return idx;
-        }
-        return startIndex;
-      }
-
-      function playTone(type) {
-        if (!state.settings.sound) return;
-        try {
-          const Ctx = window.AudioContext || window.webkitAudioContext;
-          if (!Ctx) return;
-          if (!audioCtx) audioCtx = new Ctx();
-          if (audioCtx.state === 'suspended') audioCtx.resume();
-          const now = audioCtx.currentTime;
-
-          if (type === 'chip') {
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(680, now);
-            osc.frequency.exponentialRampToValueAtTime(1180, now + 0.055);
-            gain.gain.setValueAtTime(0.11, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-            osc.connect(gain).connect(audioCtx.destination);
-            osc.start(now);
-            osc.stop(now + 0.09);
-          } else if (type === 'check') {
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(340, now);
-            osc.frequency.exponentialRampToValueAtTime(220, now + 0.055);
-            gain.gain.setValueAtTime(0.09, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-            osc.connect(gain).connect(audioCtx.destination);
-            osc.start(now);
-            osc.stop(now + 0.065);
-          } else if (type === 'phase') {
-            [520, 680].forEach((freq, i) => {
-              const osc = audioCtx.createOscillator();
-              const gain = audioCtx.createGain();
-              osc.type = 'sine';
-              osc.frequency.setValueAtTime(freq, now + i * 0.05);
-              gain.gain.setValueAtTime(0.08, now + i * 0.05);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.11);
-              osc.connect(gain).connect(audioCtx.destination);
-              osc.start(now + i * 0.05);
-              osc.stop(now + i * 0.05 + 0.12);
-            });
-          } else if (type === 'win') {
-            [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
-              const osc = audioCtx.createOscillator();
-              const gain = audioCtx.createGain();
-              osc.type = 'triangle';
-              osc.frequency.setValueAtTime(freq, now + i * 0.08);
-              gain.gain.setValueAtTime(0.12, now + i * 0.08);
-              gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.28);
-              osc.connect(gain).connect(audioCtx.destination);
-              osc.start(now + i * 0.08);
-              osc.stop(now + i * 0.08 + 0.3);
-            });
-          } else if (type === 'undo') {
-            const osc = audioCtx.createOscillator();
-            const gain = audioCtx.createGain();
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(430, now);
-            osc.frequency.exponentialRampToValueAtTime(290, now + 0.09);
-            gain.gain.setValueAtTime(0.08, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-            osc.connect(gain).connect(audioCtx.destination);
-            osc.start(now);
-            osc.stop(now + 0.11);
-          }
-        } catch {
-          // Audio unavailable
-        }
-      }
-
-      function burstConfetti() {
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-        const canvas = $('confettiCanvas');
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = window.innerWidth * dpr;
-        canvas.height = window.innerHeight * dpr;
-        ctx.scale(dpr, dpr);
-
-        const colors = ['#f4cd73', '#e05347', '#3588e0', '#38b56b', '#faf6ec'];
-        const particles = Array.from({ length: 58 }, () => ({
-          x: window.innerWidth * (0.25 + Math.random() * 0.5),
-          y: window.innerHeight * 0.45,
-          vx: (Math.random() - 0.5) * 12,
-          vy: -5 - Math.random() * 8,
-          size: 6 + Math.random() * 6,
-          rot: Math.random() * Math.PI * 2,
-          vr: (Math.random() - 0.5) * 0.25,
-          color: colors[Math.floor(Math.random() * colors.length)],
-          life: 1
-        }));
-
-        let frame = 0;
-        function tick() {
-          ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-          let alive = false;
-          for (const p of particles) {
-            p.x += p.vx;
-            p.y += p.vy;
-            p.vy += 0.27;
-            p.rot += p.vr;
-            p.life -= 0.015;
-            if (p.life > 0 && p.y < window.innerHeight + 30) {
-              alive = true;
-              ctx.save();
-              ctx.globalAlpha = Math.max(0, p.life);
-              ctx.translate(p.x, p.y);
-              ctx.rotate(p.rot);
-              ctx.fillStyle = p.color;
-              ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
-              ctx.restore();
-            }
-          }
-          frame++;
-          if (alive && frame < 95) requestAnimationFrame(tick);
-          else ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-        }
-        requestAnimationFrame(tick);
-      }
-
-      function showToast(msg) {
-        toastEl.textContent = msg;
-        toastEl.classList.add('show');
-        liveAnnouncer.textContent = msg;
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
-      }
-
-      function pulsePot() {
-        potAmountEl.classList.remove('pop');
-        void potAmountEl.offsetWidth;
-        potAmountEl.classList.add('pop');
-      }
-
-      // Phase Navigation
-      function goToPhase(nextIndex) {
-        const clamped = Math.max(0, Math.min(PHASES.length - 1, nextIndex));
-        const nextPhase = PHASES[clamped];
-
-        pushUndo(`Move to ${nextPhase.title}`);
-        state.phaseIndex = clamped;
-
-        if (nextPhase.kind === 'bet') {
-          for (const p of state.players) p.phaseBet = 0;
-        }
-        if (state.players[selectedSeat].folded) {
-          selectedSeat = findNextActiveSeat(selectedSeat);
-        }
-
-        saveState();
-        playTone('phase');
-        render();
-        showToast(nextPhase.title);
-      }
-
-      function handleMainPhaseAction() {
-        const phase = getCurrentPhase();
-        const active = getActivePlayers();
-
-        if (active.length === 1 && state.pot > 0 && phase.kind !== 'ante') {
-          openAwardDialog();
-          return;
-        }
-
-        if (phase.kind === 'ante') {
-          const ante = state.settings.ante;
-          const eligible = state.players.filter((p) => !p.folded && p.stack > 0);
-          if (eligible.length === 0) {
-            showToast('No players have chips — tap Refill!');
-            return;
-          }
-          pushUndo(`Collect ante (${formatWithUnit(ante)})`);
-          let collected = 0;
-          for (const p of eligible) {
-            const put = Math.min(ante, p.stack);
-            p.stack -= put;
-            p.handBet += put;
-            state.pot += put;
-            collected += put;
-          }
-          state.phaseIndex = 1; // Advance to Deal
-          for (const p of state.players) p.phaseBet = 0;
-          saveState();
-          playTone('phase');
-          render();
-          pulsePot();
-          showToast(`Ante ${formatWithUnit(collected)} in — deal 5 cards!`);
-          return;
-        }
-
-        if (phase.kind === 'showdown') {
-          if (state.pot === 0) {
-            pushUndo('Start next hand');
-            startNextHand(0);
-            saveState();
-            playTone('phase');
-            render();
-            showToast(`Hand ${state.round} started!`);
-          } else {
-            openAwardDialog();
-          }
-          return;
-        }
-
-        goToPhase(state.phaseIndex + 1);
-      }
-
-      // Dealer Betting Actions
-      function placeBet(seatIdx, amount) {
-        const player = state.players[seatIdx];
-        if (!player || player.folded) return;
-        const actual = Math.min(amount, player.stack);
-        if (actual <= 0) {
-          showToast(`${player.name} is out of chips — tap Refill!`);
-          return;
-        }
-        pushUndo(`${player.name} +${formatWithUnit(actual)}`);
-        player.stack -= actual;
-        player.handBet += actual;
-        player.phaseBet += actual;
-        state.pot += actual;
-        saveState();
-        playTone('chip');
-        render();
-        pulsePot();
-      }
-
-      function callBet(seatIdx) {
-        const player = state.players[seatIdx];
-        const highest = getHighestPhaseBet();
-        if (!player || player.folded || highest <= player.phaseBet) return;
-        const diff = highest - player.phaseBet;
-        const actual = Math.min(diff, player.stack);
-        if (actual <= 0) return;
-
-        pushUndo(`${player.name} called ${formatWithUnit(actual)}`);
-        player.stack -= actual;
-        player.handBet += actual;
-        player.phaseBet += actual;
-        state.pot += actual;
-        selectedSeat = findNextActiveSeat(seatIdx);
-        saveState();
-        playTone('chip');
-        render();
-        pulsePot();
-        showToast(actual < diff ? `${player.name} All-In (${formatWithUnit(actual)})!` : `${player.name} called ${formatWithUnit(actual)}`);
-      }
-
-      function checkSeat(seatIdx) {
-        const player = state.players[seatIdx];
-        if (!player || player.folded || getHighestPhaseBet() !== 0) return;
-        selectedSeat = findNextActiveSeat(seatIdx);
-        playTone('check');
-        render();
-        showToast(`${player.name} checked`);
-      }
-
-      function advanceSeat() {
-        selectedSeat = findNextActiveSeat(selectedSeat);
-        render();
-      }
-
-      function goAllIn(seatIdx) {
-        const player = state.players[seatIdx];
-        if (!player || player.folded || player.stack <= 0) return;
-        const amount = player.stack;
-        pushUndo(`${player.name} All-In`);
-        player.stack = 0;
-        player.handBet += amount;
-        player.phaseBet += amount;
-        state.pot += amount;
-        selectedSeat = findNextActiveSeat(seatIdx);
-        saveState();
-        playTone('phase');
-        render();
-        pulsePot();
-        showToast(`${player.name} is ALL-IN! (${formatWithUnit(amount)})`);
-      }
-
-      function toggleFold(seatIdx) {
-        const player = state.players[seatIdx];
-        if (!player) return;
-        pushUndo(`${player.name} ${player.folded ? 'back in' : 'folded'}`);
-        player.folded = !player.folded;
-        if (player.folded) {
-          selectedSeat = findNextActiveSeat(seatIdx);
-        }
-        saveState();
-        playTone('chip');
-        render();
-        const active = getActivePlayers();
-        if (player.folded && active.length === 1 && state.pot > 0) {
-          showToast(`${active[0].name} is last player in — ready to win!`);
-        } else {
-          showToast(player.folded ? `${player.name} folded` : `${player.name} is back in`);
-        }
-      }
-
-      function quickAwardSingle(seatIdx) {
-        const player = state.players[seatIdx];
-        if (!player || state.pot <= 0) return;
-        selectedWinners = new Set([player.id]);
-        confirmAwardPot();
-      }
-
-      function startNextHand(carryoverPot) {
+    function collectAnte() {
+      act('Ante collected', () => {
         for (const p of state.players) {
-          p.handBet = 0;
-          p.phaseBet = 0;
-          p.folded = false;
+          if (!p.folded) putIn(p, Math.min(p.stack, state.settings.ante));
         }
-        state.pot = carryoverPot;
+        state.anted = true;
+      });
+    }
+
+    function clearBets() {
+      for (const p of state.players) {
+        p.handBet = 0;
+        p.folded = false;
+      }
+      state.anted = false;
+    }
+
+    function addHistory(entry) {
+      state.history.unshift({ round: state.round, ...entry });
+      state.history.length = Math.min(state.history.length, MAX_HISTORY);
+    }
+
+    function payout() {
+      const { step } = STAKES[state.settings.stakes];
+      const count = winners.size;
+      const each = count < 2 ? state.pot : Math.floor(state.pot / step / count) * step;
+      return { each, remainder: count < 2 ? 0 : state.pot - each * count };
+    }
+
+    function payWinners() {
+      if (!winners.size || !state.pot) return;
+      const paid = state.players.filter((p, i) => winners.has(i));
+      const names = paid.map((p) => p.name);
+      const { each, remainder } = payout();
+      const total = state.pot - remainder;
+      $('payDialog').close();
+      const label = names.length > 1
+        ? `${names.join(' & ')} split ${money(total)}`
+        : `${names[0]} won ${money(total)}`;
+      act(label, () => {
+        for (const p of paid) {
+          p.stack += each;
+          p.wins += 1;
+        }
+        addHistory({ type: 'win', amount: total, names });
+        clearBets();
+        state.pot = remainder;
         state.round += 1;
-        state.phaseIndex = 0;
-      }
+      }, { sound: 'win' });
+    }
 
-      function undoLastAction() {
-        if (undoStack.length === 0) return;
-        const last = undoStack.pop();
-        state = last.snapshot;
-        selectedSeat = typeof last.selectedSeat === 'number' ? last.selectedSeat : 0;
-        lastWonIds.clear();
-        saveState();
-        playTone('undo');
-        render();
-        showToast(`Undid: ${last.label}`);
-      }
+    function refill(p, amount) {
+      $('refillDialog').close();
+      act(`${p.name} refilled ${money(amount)}`, () => {
+        p.stack += amount;
+        p.buyIn += amount;
+        addHistory({ type: 'refill', amount, names: [p.name] });
+      });
+    }
 
-      function cycleLayout() {
-        const idx = LAYOUT_CYCLE.findIndex((l) => l.id === state.settings.layout);
-        const next = LAYOUT_CYCLE[(idx + 1) % LAYOUT_CYCLE.length];
-        state.settings.layout = next.id;
-        saveState();
-        render();
-        showToast(`Table view: ${next.label}`);
-      }
-
-      function returnPotToPlayers() {
-        const hasBets = state.players.some((p) => p.handBet > 0);
-        if (!hasBets && state.pot === 0) {
-          showToast('Pot is already empty.');
-          return;
-        }
-        pushUndo('Return pot to players');
-        let returned = 0;
+    function returnBets() {
+      $('setupDialog').close();
+      act('Bets returned', () => {
         for (const p of state.players) {
           p.stack += p.handBet;
-          returned += p.handBet;
-          p.handBet = 0;
-          p.phaseBet = 0;
-          p.folded = false;
+          state.pot -= p.handBet;
         }
-        state.pot = Math.max(0, state.pot - returned);
-        state.phaseIndex = 0;
-        saveState();
-        playTone('undo');
-        settingsDialog.close();
-        render();
-        showToast('Returned all chips to players.');
-      }
+        state.pot = Math.max(0, state.pot);
+        clearBets();
+      }, { sound: 'undo' });
+    }
 
-      function refillPlayer(playerId, amount) {
-        const player = state.players.find((p) => p.id === playerId);
-        if (!player || amount <= 0) return;
-        pushUndo(`Refill ${player.name} +${formatWithUnit(amount)}`);
-        player.stack += amount;
-        player.buyIn += amount;
-        state.history.unshift({
-          type: 'refill',
-          round: state.round,
-          amount,
-          names: [player.name],
-          time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-        });
-        if (state.history.length > 60) state.history.pop();
-        saveState();
-        playTone('phase');
-        refillDialog.close();
-        render();
-        showToast(`Added ${formatWithUnit(amount)} to ${player.name}!`);
-      }
-
-      // Award / Split Pot Dialog
-      function openAwardDialog() {
-        if (state.pot <= 0) return;
-        selectedWinners.clear();
-        const active = getActivePlayers();
-        if (active.length === 1) selectedWinners.add(active[0].id);
-        renderAwardDialog();
-        awardDialog.showModal();
-      }
-
-      function computePayout() {
-        const count = selectedWinners.size;
-        if (count === 0) return { count: 0, each: 0, remainder: 0 };
-        const step = getActivePreset().step;
-        const totalUnits = Math.floor(state.pot / step);
-        const each = Math.floor(totalUnits / count) * step;
-        return { count, each, remainder: state.pot - each * count };
-      }
-
-      function renderAwardDialog() {
-        const grid = $('winnerGrid');
-        grid.innerHTML = '';
-        for (const p of state.players) {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'winner-option';
-          const isSelected = selectedWinners.has(p.id);
-          btn.setAttribute('aria-pressed', String(isSelected));
-          btn.innerHTML = `
-            <span class="win-avatar" aria-hidden="true">${p.avatar}</span>
-            <span>${escapeHtml(p.name)}</span>
-            <span class="win-status">${isSelected ? '✓ Selected' : (p.folded ? 'Folded' : 'Tap to pick')}</span>
-          `;
-          btn.addEventListener('click', () => {
-            if (selectedWinners.has(p.id)) selectedWinners.delete(p.id);
-            else selectedWinners.add(p.id);
-            renderAwardDialog();
-          });
-          grid.appendChild(btn);
-        }
-
-        const payout = computePayout();
-        const preview = $('payoutPreview');
-        const remainderRow = $('remainderRow');
-        const confirmBtn = $('btnConfirmAward');
-
-        if (payout.count === 0) {
-          preview.textContent = `Pot has ${formatWithUnit(state.pot)}. Select one or more winners above.`;
-          remainderRow.hidden = true;
-          confirmBtn.disabled = true;
-        } else {
-          confirmBtn.disabled = false;
-          const winnerNames = state.players.filter((p) => selectedWinners.has(p.id)).map((p) => p.name);
-          const keepRem = $('keepRemainderCheck').checked;
-          if (payout.count === 1) {
-            preview.innerHTML = `<strong>${escapeHtml(winnerNames[0])}</strong> wins the full pot of <strong>${formatWithUnit(state.pot)}</strong>!`;
-            remainderRow.hidden = true;
-          } else {
-            let remText = '';
-            if (payout.remainder > 0) {
-              remainderRow.hidden = false;
-              remText = keepRem
-                ? `Odd remainder (${formatWithUnit(payout.remainder)}) stays in the pot for Hand ${state.round + 1}.`
-                : `Odd remainder (${formatWithUnit(payout.remainder)}) goes to ${escapeHtml(winnerNames[0])}.`;
-            } else {
-              remainderRow.hidden = true;
-            }
-            preview.innerHTML = `Split between <strong>${winnerNames.map(escapeHtml).join(' & ')}</strong>: <strong>${formatWithUnit(payout.each)}</strong> each.${remText ? `<small>${remText}</small>` : ''}`;
-          }
-        }
-      }
-
-      function confirmAwardPot() {
-        const payout = computePayout();
-        if (payout.count === 0 || state.pot <= 0) return;
-
-        const winnerPlayers = state.players.filter((p) => selectedWinners.has(p.id));
-        const names = winnerPlayers.map((p) => p.name);
-        const potTotal = state.pot;
-        const keepRem = $('keepRemainderCheck').checked;
-
-        pushUndo(`Hand ${state.round} pot to ${names.join(' & ')}`);
-        winnerPlayers.forEach((p, idx) => {
-          let gain = payout.each;
-          if (payout.remainder > 0 && !keepRem && idx === 0) gain += payout.remainder;
-          p.stack += gain;
-          p.wins += 1;
-        });
-
-        const carryover = (payout.remainder > 0 && keepRem) ? payout.remainder : 0;
-        state.history.unshift({
-          type: 'win',
-          round: state.round,
-          amount: potTotal - carryover,
-          names,
-          split: winnerPlayers.length > 1,
-          time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-        });
-        if (state.history.length > 60) state.history.pop();
-
-        startNextHand(carryover);
-        lastWonIds = new Set(winnerPlayers.map((p) => p.id));
-        saveState();
-        if (awardDialog.open) awardDialog.close();
-        playTone('win');
-        burstConfetti();
-        render();
-        showToast(
-          winnerPlayers.length === 1
-            ? `🏆 ${names[0]} won ${formatWithUnit(potTotal)}!`
-            : `🏆 ${names.join(' & ')} split ${formatWithUnit(potTotal - carryover)}!`
-        );
-        setTimeout(() => { lastWonIds.clear(); }, 1200);
-      }
-
-      function openRefillDialog(playerId) {
-        const player = state.players.find((p) => p.id === playerId);
-        if (!player) return;
-        $('refillTitle').textContent = `Refill ${player.name}`;
-        $('refillDesc').textContent = `Current stack: ${formatWithUnit(player.stack)}. Add chips from the bank (tracked in Net scores):`;
-
-        const start = state.settings.startingStack;
-        const step = getActivePreset().step;
-        const options = Array.from(new Set([
-          Math.max(step, Math.round((start * 0.25) / step) * step),
-          Math.max(step, Math.round((start * 0.5) / step) * step),
-          start
-        ]));
-
-        const wrap = $('refillPresets');
-        wrap.innerHTML = '';
-        for (const amt of options) {
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'dialog-btn-confirm';
-          b.textContent = `+${formatAmount(amt, { compact: true })}`;
-          b.addEventListener('click', () => refillPlayer(playerId, amt));
-          wrap.appendChild(b);
-        }
-        refillDialog.showModal();
-      }
-
-      function openHandsDialog() {
-        const list = $('handsList');
-        if (!list.childElementCount) {
-          list.innerHTML = HAND_RANKINGS.map((h) => `
-            <div class="hand-row">
-              <div class="hand-info">
-                <span class="hand-title">#${h.rank} ${h.name}</span>
-                <span class="hand-desc">${h.desc}</span>
-              </div>
-              <div class="mini-cards" aria-hidden="true">
-                ${h.cards.map(([v, s, red]) => `<span class="mini-card${red ? ' red' : ''}"><span>${v}</span><span>${s}</span></span>`).join('')}
-              </div>
-            </div>
-          `).join('');
-        }
-        handsDialog.showModal();
-      }
-
-      function openHistoryDialog() {
-        const tbody = $('standingsBody');
-        tbody.innerHTML = '';
-        const sorted = [...state.players].sort((a, b) => b.stack - a.stack);
-        for (const p of sorted) {
-          const net = (p.stack + p.handBet) - p.buyIn;
-          const netClass = net > 0 ? 'net-pos' : (net < 0 ? 'net-neg' : '');
-          const tr = document.createElement('tr');
-          tr.innerHTML = `
-            <td><span aria-hidden="true">${p.avatar}</span> <strong>${escapeHtml(p.name)}</strong></td>
-            <td class="num">${p.wins}</td>
-            <td class="num"><strong>${formatAmount(p.stack)}</strong></td>
-            <td class="num ${netClass}">${net === 0 ? '0' : formatAmount(net, { signed: true })}</td>
-          `;
-          tbody.appendChild(tr);
-        }
-
-        const list = $('historyList');
-        list.innerHTML = '';
-        if (state.history.length === 0) {
-          list.innerHTML = '<li class="empty-state">No hands completed yet.</li>';
-        } else {
-          for (const entry of state.history) {
-            const li = document.createElement('li');
-            li.className = 'history-item';
-            if (entry.type === 'win') {
-              li.innerHTML = `
-                <div>
-                  <strong>Hand ${entry.round}: ${entry.names.map(escapeHtml).join(' & ')}</strong>
-                  <div class="history-time">${entry.split ? 'Split pot' : 'Won pot'} · ${escapeHtml(entry.time)}</div>
-                </div>
-                <strong class="net-pos">+${formatWithUnit(entry.amount)}</strong>
-              `;
-            } else {
-              li.innerHTML = `
-                <div>
-                  <strong>${escapeHtml(entry.names[0])} refilled chips</strong>
-                  <div class="history-time">Bank top-up (Hand ${entry.round}) · ${escapeHtml(entry.time)}</div>
-                </div>
-                <strong style="color:var(--ink-muted);">+${formatWithUnit(entry.amount)}</strong>
-              `;
-            }
-            list.appendChild(li);
-          }
-        }
-        historyDialog.showModal();
-      }
-
-      function openSettingsDialog() {
-        $('layoutSelect').value = state.settings.layout;
-        $('currencySelect').value = state.settings.currency;
-        $('stakesSelect').value = state.settings.stakes;
-        $('startingStackInput').value = state.settings.startingStack / 100;
-        $('anteInput').value = state.settings.ante / 100;
-        $('soundCheck').checked = state.settings.sound;
-
-        const container = $('playerEditors');
-        container.innerHTML = '';
-        const seatNames = SEAT_LABELS[state.settings.layout] || SEAT_LABELS.across;
-
-        state.players.forEach((p, idx) => {
-          const row = document.createElement('div');
-          row.className = 'player-edit-row';
-
-          const avatarBtn = document.createElement('button');
-          avatarBtn.type = 'button';
-          avatarBtn.className = 'avatar-cycle-btn';
-          avatarBtn.dataset.avatar = p.avatar;
-          avatarBtn.textContent = p.avatar;
-          avatarBtn.setAttribute('aria-label', `Change avatar for ${p.name}`);
-          avatarBtn.addEventListener('click', () => {
-            const cur = AVATARS.indexOf(avatarBtn.dataset.avatar);
-            const next = AVATARS[(cur + 1) % AVATARS.length];
-            avatarBtn.dataset.avatar = next;
-            avatarBtn.textContent = next;
-          });
-
-          const fields = document.createElement('div');
-          fields.className = 'player-edit-fields';
-          const colorOpts = COLOR_THEMES.map((c) =>
-            `<option value="${c.id}" ${c.id === p.color ? 'selected' : ''}>${c.label}</option>`
-          ).join('');
-
-          fields.innerHTML = `
-            <div class="player-edit-top">
-              <span class="seat-pos-badge">${seatNames[idx]}</span>
-              <input type="text" name="name-${idx}" value="${escapeAttr(p.name)}" maxlength="18" aria-label="Seat ${idx + 1} name" required>
-            </div>
-            <div class="player-edit-bottom">
-              <select name="color-${idx}" aria-label="Seat ${idx + 1} color">${colorOpts}</select>
-              <label style="display:inline-flex;align-items:center;gap:5px;margin-left:auto;">
-                Stack:
-                <input class="stack-input" type="number" name="stack-${idx}" value="${p.stack / 100}" min="0" max="100000" step="any" aria-label="${escapeAttr(p.name)} stack">
-              </label>
-            </div>
-          `;
-
-          row.appendChild(avatarBtn);
-          row.appendChild(fields);
-          container.appendChild(row);
-        });
-
-        settingsDialog.showModal();
-      }
-
-      function saveSettings(e) {
-        e.preventDefault();
-        pushUndo('Update setup');
-
-        state.settings.layout = $('layoutSelect').value;
-        state.settings.currency = $('currencySelect').value === 'dollars' ? 'dollars' : 'chips';
-        state.settings.stakes = $('stakesSelect').value;
-        state.settings.startingStack = Math.round(Math.max(1, Number($('startingStackInput').value) || 100) * 100);
-        state.settings.ante = Math.round(Math.max(0.25, Number($('anteInput').value) || 5) * 100);
-        state.settings.sound = $('soundCheck').checked;
-
-        const rows = settingsDialog.querySelectorAll('.player-edit-row');
-        rows.forEach((row, idx) => {
-          const p = state.players[idx];
-          p.avatar = row.querySelector('.avatar-cycle-btn').dataset.avatar;
-          p.name = row.querySelector(`input[name="name-${idx}"]`).value.trim() || `Player ${idx + 1}`;
-          p.color = row.querySelector(`select[name="color-${idx}"]`).value;
-
-          const nextStack = Math.max(0, Math.round((Number(row.querySelector(`input[name="stack-${idx}"]`).value) || 0) * 100));
-          if (nextStack !== p.stack) {
-            const delta = nextStack - p.stack;
-            p.stack = nextStack;
-            p.buyIn = Math.max(0, p.buyIn + delta);
-          }
-        });
-
-        saveState();
-        settingsDialog.close();
-        render();
-        showToast('Saved table setup!');
-      }
-
-      function resetGame() {
-        pushUndo('New game reset');
-        const start = state.settings.startingStack;
-        state.round = 1;
-        state.phaseIndex = 0;
+    function newGame() {
+      $('resetDialog').close();
+      $('setupDialog').close();
+      act('New game', () => {
+        clearBets();
         state.pot = 0;
+        state.round = 1;
         state.history = [];
         for (const p of state.players) {
-          p.stack = start;
-          p.buyIn = start;
-          p.handBet = 0;
-          p.phaseBet = 0;
-          p.folded = false;
+          p.stack = p.buyIn = state.settings.startingStack;
           p.wins = 0;
         }
-        selectedSeat = 0;
-        saveState();
-        resetDialog.close();
-        settingsDialog.close();
-        playTone('phase');
-        render();
-        showToast('Fresh game started!');
-      }
+      });
+    }
 
-      function renderDealerDock(phase, preset, highestPhaseBet) {
-        if (phase.kind === 'ante') {
-          dealerDock.classList.add('is-calm');
-          dealerDock.innerHTML = `
-            <div class="calm-row">
-              <p class="calm-text">Everyone puts ${formatWithUnit(state.settings.ante)} in to start the hand.</p>
-              <button type="button" class="dock-tiny-btn" data-dock-action="skip-ante">Skip Ante →</button>
-            </div>
-          `;
-          return;
-        }
+    function undo() {
+      const last = undoStack.pop();
+      if (!last) return;
+      state = last.snapshot;
+      commit(`Undid: ${last.label}`, 'undo');
+    }
 
-        if (phase.kind === 'deal') {
-          dealerDock.classList.add('is-calm');
-          dealerDock.innerHTML = `
-            <div class="calm-row">
-              <p class="calm-text">Deal 5 secret cards to each player, then start the first bet.</p>
-            </div>
-          `;
-          return;
-        }
+    // Table
+    seatsEl.innerHTML = state.players.map((_, i) => `
+      <section class="seat" data-seat="${i}">
+        <div class="seat-head">
+          <span class="avatar" aria-hidden="true"></span>
+          <span class="seat-name"></span>
+          <button type="button" class="fold"></button>
+        </div>
+        <div class="seat-money">
+          <div class="in-pot"></div>
+          <div class="money-foot"><span class="in-pot-label">in pot</span><span class="left"></span></div>
+        </div>
+        <div class="chips">${[0, 1, 2, 3].map((c) => `<button type="button" class="chip" data-chip="${c}"></button>`).join('')}</div>
+      </section>`).join('');
 
-        if (phase.kind === 'draw') {
-          dealerDock.classList.add('is-calm');
-          dealerDock.innerHTML = `
-            <div class="calm-row">
-              <p class="calm-text">Swap cards — each player can trade up to 3 cards (or 4 with an Ace).</p>
-            </div>
-          `;
-          return;
-        }
+    function setAmount(el, text) {
+      el.textContent = text;
+      el.classList.toggle('long', text.length > 4);
+    }
 
-        dealerDock.classList.remove('is-calm');
-        const p = state.players[selectedSeat];
-        const theme = getColorTheme(p.color);
-        dealerDock.style.setProperty('--sel-color', theme.hex);
+    function render() {
+      setAmount($('pot'), money(state.pot));
+      $('pot').setAttribute('aria-label', `Pot ${money(state.pot)}`);
+      $('ante').textContent = `Ante ${money(state.settings.ante, { short: true })}`;
+      $('ante').disabled = state.anted || !state.players.some((p) => !p.folded && p.stack > 0);
+      $('pay').disabled = state.pot === 0;
+      $('undo').disabled = undoStack.length === 0;
 
-        if (phase.kind === 'showdown') {
-          if (state.pot <= 0) {
-            dealerDock.classList.add('is-calm');
-            dealerDock.innerHTML = `
-              <div class="calm-row">
-                <p class="calm-text">Pot is empty. Start the next hand when ready.</p>
-              </div>
-            `;
-            return;
-          }
-          dealerDock.innerHTML = `
-            <div class="dock-header">
-              <div class="dock-player">
-                <span class="dock-dot" aria-hidden="true"></span>
-                <span>Tap a seat to pick winner · ${p.avatar} ${escapeHtml(p.name)}</span>
-              </div>
-            </div>
-            <div class="dock-action-row">
-              <button type="button" class="dock-act-btn is-win" data-dock-action="quickwin">
-                🏆 ${escapeHtml(p.name)} Wins (${formatWithUnit(state.pot)})
-              </button>
-              <button type="button" class="dock-act-btn is-split" data-dock-action="split">
-                Split Pot
-              </button>
-            </div>
-          `;
-          return;
-        }
-
-        // Betting phases (Bet 1 & Bet 2)
-        const toCall = Math.max(0, highestPhaseBet - p.phaseBet);
-        const isLow = p.stack <= state.settings.ante * 2;
-        const canCall = !p.folded && toCall > 0 && p.stack > 0;
-        const nextPlayer = state.players[findNextActiveSeat(selectedSeat)];
-
-        let leadBtnHtml = '';
-        if (p.folded) {
-          leadBtnHtml = '<button type="button" class="dock-act-btn is-call" disabled>Folded</button>';
-        } else if (canCall) {
-          leadBtnHtml = `<button type="button" class="dock-act-btn is-call" data-dock-action="call">Call +${formatAmount(Math.min(toCall, p.stack), { compact: true })}</button>`;
-        } else if (toCall > 0 && p.stack === 0) {
-          leadBtnHtml = '<button type="button" class="dock-act-btn is-call" disabled>All-In</button>';
-        } else if (highestPhaseBet === 0) {
-          leadBtnHtml = '<button type="button" class="dock-act-btn is-check" data-dock-action="check">Check →</button>';
-        } else {
-          leadBtnHtml = `<button type="button" class="dock-act-btn is-next" data-dock-action="next">Next → ${escapeHtml(nextPlayer.name)}</button>`;
-        }
-
-        const chipBtns = preset.chips.map((amt) => {
-          const disabled = p.folded || p.stack <= 0;
-          return `<button type="button" class="dock-chip-btn" data-dock-action="bet" data-amount="${amt}" ${disabled ? 'disabled' : ''} aria-label="Add ${formatWithUnit(amt)} for ${escapeAttr(p.name)}">+${formatAmount(amt, { compact: true })}</button>`;
-        }).join('');
-
-        dealerDock.innerHTML = `
-          <div class="dock-header">
-            <div class="dock-player">
-              <span class="dock-dot" aria-hidden="true"></span>
-              <span aria-hidden="true">${p.avatar}</span>
-              <span class="dock-name">${escapeHtml(p.name)}</span>
-              <span class="dock-meta">· Stack ${formatAmount(p.stack)} · In pot ${formatAmount(p.handBet)}</span>
-            </div>
-            <button type="button" class="dock-tiny-btn${isLow ? ' is-low' : ''}" data-dock-action="refill" data-player="${p.id}">+ Refill</button>
-          </div>
-          <div class="dock-chip-row" role="group" aria-label="Add chips for ${escapeAttr(p.name)}">${chipBtns}</div>
-          <div class="dock-action-row">
-            ${leadBtnHtml}
-            <button type="button" class="dock-act-btn" data-dock-action="allin" ${p.folded || p.stack <= 0 ? 'disabled' : ''}>All-In</button>
-            <button type="button" class="dock-act-btn${p.folded ? ' is-fold-active' : ''}" data-dock-action="fold" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>
-          </div>
-        `;
-      }
-
-      // Main Render
-      function render() {
-        const preset = getActivePreset();
-        const phase = getCurrentPhase();
-        const highestPhaseBet = getHighestPhaseBet();
-        const activePlayers = getActivePlayers();
-        const layoutMeta = LAYOUT_CYCLE.find((l) => l.id === state.settings.layout) || LAYOUT_CYCLE[0];
-
-        selectedSeat = ((selectedSeat % 4) + 4) % 4;
-        tableBoard.dataset.layout = layoutMeta.id;
-        layoutIcon.textContent = layoutMeta.icon;
-        layoutLabel.textContent = layoutMeta.label;
-        btnUndo.disabled = undoStack.length === 0;
-
-        // Phase Stepper
-        phaseStepper.innerHTML = PHASES.map((ph, idx) => {
-          const cls = idx < state.phaseIndex ? 'is-done' : (idx === state.phaseIndex ? 'is-current' : '');
-          return `
-            <button type="button" class="phase-step ${cls}" data-phase-idx="${idx}" role="tab" aria-selected="${idx === state.phaseIndex}">
-              <span class="phase-num">${idx < state.phaseIndex ? '✓' : idx + 1}</span>
-              <span class="phase-step-label">${ph.short}</span>
-            </button>
-          `;
-        }).join('');
-
-        // Pot & Primary Action Button
-        roundLabel.textContent = `Hand ${state.round}`;
-        potValueText.textContent = formatAmount(state.pot);
-        potUnitText.textContent = state.settings.currency === 'dollars' ? '' : (state.pot === 100 ? 'chip' : 'chips');
-
-        const onlyOneLeft = activePlayers.length === 1 && state.pot > 0 && phase.kind !== 'ante';
-        if (phase.kind === 'showdown' && state.pot > 0) {
-          btnPhaseAction.hidden = true;
-        } else {
-          btnPhaseAction.hidden = false;
-          if (onlyOneLeft) {
-            btnPhaseAction.textContent = `Award ${activePlayers[0].name} 🏆`;
-            btnPhaseAction.disabled = false;
-          } else {
-            btnPhaseAction.textContent = phase.cta(state);
-            btnPhaseAction.disabled = (phase.kind === 'ante' && !state.players.some((p) => !p.folded && p.stack > 0));
-          }
-        }
-
-        // Mirrored Strip for Across-the-Table Players
-        mirrorPotVal.textContent = formatWithUnit(state.pot);
-        mirrorToCall.textContent = (phase.kind === 'bet' && highestPhaseBet > 0)
-          ? `· Call ${formatAmount(highestPhaseBet)}`
-          : `· Hand ${state.round}`;
-        mirrorPhaseTitle.textContent = phase.title;
-
-        // Display-First Seat Cards
-        state.players.forEach((p, idx) => {
-          const slot = $(`seatSlot${idx}`);
-          const theme = getColorTheme(p.color);
-          const isSelected = idx === selectedSeat;
-          const toCall = Math.max(0, highestPhaseBet - p.phaseBet);
-          const justWon = lastWonIds.has(p.id);
-          const callBadgeHtml = (phase.kind === 'bet' && !p.folded && toCall > 0)
-            ? `<span class="call-badge">+${formatAmount(toCall, { compact: true })} to call</span>`
-            : '';
-
-          slot.innerHTML = `
-            <button type="button" class="player-card${isSelected ? ' is-selected' : ''}${p.folded ? ' is-folded' : ''}${justWon ? ' just-won' : ''}" data-select-seat="${idx}" aria-pressed="${isSelected}" style="--player-color:${theme.hex};--player-tint:${theme.bg};" aria-label="${escapeAttr(p.name)}, ${formatWithUnit(p.handBet)} in pot, stack ${formatWithUnit(p.stack)}${p.folded ? ', folded' : ''}">
-              <div class="seat-head">
-                <span class="avatar-chip" aria-hidden="true">${p.avatar}</span>
-                <span class="seat-name">${escapeHtml(p.name)}</span>
-                ${p.folded ? '<span class="tag-folded">Folded</span>' : ''}
-              </div>
-
-              <div class="pot-hero-box${p.handBet > 0 ? ' has-bet' : ' is-zero'}">
-                <div class="pot-hero-left">
-                  <span class="pot-hero-label">In Pot</span>
-                  <span class="pot-hero-value">${formatAmount(p.handBet)}</span>
-                </div>
-                ${callBadgeHtml}
-              </div>
-
-              <div class="seat-foot">
-                <span class="seat-stack-text${p.stack === 0 ? ' is-empty' : ''}">Stack ${formatAmount(p.stack)}</span>
-                <span class="seat-wins">🏆 ${p.wins}</span>
-              </div>
-            </button>
-          `;
+      state.players.forEach((p, i) => {
+        const seat = seatsEl.children[i];
+        const find = (selector) => seat.querySelector(selector);
+        paint(seat, p);
+        seat.classList.toggle('folded', p.folded);
+        seat.setAttribute('aria-label', p.name);
+        find('.avatar').textContent = p.avatar;
+        find('.seat-name').textContent = p.name;
+        find('.fold').textContent = p.folded ? 'Undo fold' : 'Fold';
+        setAmount(find('.in-pot'), money(p.handBet));
+        find('.in-pot-label').textContent = p.folded ? 'folded' : 'in pot';
+        find('.left').textContent = `${money(p.stack)} left`;
+        seat.querySelectorAll('.chip').forEach((chip, c) => {
+          const amount = chipAmount(p, c);
+          chip.textContent = `+${money(amount, { short: true })}`;
+          chip.disabled = amount > p.stack;
         });
-
-        renderDealerDock(phase, preset, highestPhaseBet);
-      }
-
-      function escapeHtml(str) {
-        return String(str)
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;');
-      }
-
-      function escapeAttr(str) {
-        return escapeHtml(str).replace(/'/g, '&#39;');
-      }
-
-      // Delegated Click Events
-      tableBoard.addEventListener('click', (e) => {
-        const seatCard = e.target.closest('button[data-select-seat]');
-        if (seatCard) {
-          selectedSeat = Number(seatCard.dataset.selectSeat);
-          render();
-          return;
-        }
-
-        const phaseBtn = e.target.closest('button[data-phase-idx]');
-        if (phaseBtn) {
-          goToPhase(Number(phaseBtn.dataset.phaseIdx));
-          return;
-        }
-
-        const dockBtn = e.target.closest('button[data-dock-action]');
-        if (!dockBtn || dockBtn.disabled) return;
-        const action = dockBtn.dataset.dockAction;
-
-        if (action === 'bet') placeBet(selectedSeat, Number(dockBtn.dataset.amount));
-        else if (action === 'call') callBet(selectedSeat);
-        else if (action === 'check') checkSeat(selectedSeat);
-        else if (action === 'next') advanceSeat();
-        else if (action === 'allin') goAllIn(selectedSeat);
-        else if (action === 'fold') toggleFold(selectedSeat);
-        else if (action === 'skip-ante') goToPhase(1);
-        else if (action === 'quickwin') quickAwardSingle(selectedSeat);
-        else if (action === 'split') openAwardDialog();
-        else if (action === 'refill') openRefillDialog(dockBtn.dataset.player);
       });
+    }
 
-      btnPhaseAction.addEventListener('click', handleMainPhaseAction);
-      btnUndo.addEventListener('click', undoLastAction);
-      $('btnLayout').addEventListener('click', cycleLayout);
-      $('btnHands').addEventListener('click', openHandsDialog);
-      $('btnHistory').addEventListener('click', openHistoryDialog);
-      $('btnSettings').addEventListener('click', openSettingsDialog);
+    function paint(el, p) {
+      el.style.setProperty('--bg', COLORS[p.color].bg);
+      el.style.setProperty('--ink', COLORS[p.color].ink);
+    }
 
-      $('keepRemainderCheck').addEventListener('change', renderAwardDialog);
-      $('btnConfirmAward').addEventListener('click', confirmAwardPot);
-      $('settingsForm').addEventListener('submit', saveSettings);
-      $('btnReturnPot').addEventListener('click', returnPotToPlayers);
-      $('btnOpenReset').addEventListener('click', () => resetDialog.showModal());
-      $('btnConfirmReset').addEventListener('click', resetGame);
+    // Dialogs
+    function make(tag, props = {}, ...children) {
+      const el = Object.assign(document.createElement(tag), props);
+      el.append(...children);
+      return el;
+    }
 
-      $('stakesSelect').addEventListener('change', (e) => {
-        const preset = STAKES_PRESETS[e.target.value];
-        if (!preset) return;
-        $('anteInput').value = preset.defaultAnte / 100;
-        $('startingStackInput').value = preset.defaultStart / 100;
-        if (e.target.value === 'quarters') $('currencySelect').value = 'dollars';
-      });
-
-      document.addEventListener('click', (e) => {
-        const closeBtn = e.target.closest('[data-close-dialog]');
-        if (!closeBtn) return;
-        const dlg = $(closeBtn.dataset.closeDialog);
-        if (dlg && dlg.open) dlg.close();
-      });
-
-      for (const dialog of document.querySelectorAll('dialog')) {
-        dialog.addEventListener('close', () => { dialog.returnValue = ''; });
-      }
-
-      if (!('closedBy' in HTMLDialogElement.prototype)) {
-        const isOutside = (e, dialog) => {
-          const r = dialog.getBoundingClientRect();
-          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    function fillPay() {
+      $('winners').replaceChildren(...state.players.map((p, i) => {
+        const b = make('button', { type: 'button', className: 'winner', textContent: p.name, disabled: p.folded });
+        paint(b, p);
+        b.setAttribute('aria-pressed', winners.has(i));
+        b.onclick = () => {
+          if (!winners.delete(i)) winners.add(i);
+          b.setAttribute('aria-pressed', winners.has(i));
+          updatePay();
         };
-        for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
-          let pressedOutside = false;
-          dialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e, dialog); });
-          dialog.addEventListener('pointerup', (e) => { if (pressedOutside && isOutside(e, dialog)) dialog.close(); });
-        }
-      }
+        return b;
+      }));
+      updatePay();
+    }
 
-      render();
-    })();
+    function updatePay() {
+      const { each, remainder } = payout();
+      const names = state.players.filter((p, i) => winners.has(i)).map((p) => p.name);
+      const b = $('payConfirm');
+      b.disabled = names.length === 0;
+      b.textContent = names.length === 0 ? `Pay ${money(state.pot)}`
+        : names.length === 1 ? `Pay ${names[0]} ${money(each)}`
+        : `Pay ${money(each)} each`;
+      $('payNote').textContent = remainder ? `${money(remainder)} stays in the pot for the next hand.` : '';
+    }
+
+    const fill = {
+      payDialog() {
+        winners.clear();
+        const live = state.players.flatMap((p, i) => (p.folded ? [] : [i]));
+        if (live.length === 1) winners.add(live[0]);
+        fillPay();
+      },
+
+      handsDialog() {
+        $('handsList').innerHTML = HAND_RANKINGS.map((h) => `
+          <div class="hand">
+            <div>${h.rank}. ${h.name}<p>${h.desc}</p></div>
+            <div class="cards" aria-hidden="true">${h.cards.map(([v, s, red]) => `<span${red ? ' class="red"' : ''}>${v}<br>${s}</span>`).join('')}</div>
+          </div>`).join('');
+      },
+
+      scoresDialog() {
+        const total = (p) => p.stack + p.handBet;
+        $('standings').replaceChildren(...[...state.players].sort((a, b) => total(b) - total(a)).map((p) =>
+          make('tr', {}, ...[p.name, p.wins, money(p.stack), money(total(p) - p.buyIn, { signed: true })]
+            .map((text) => make('td', { textContent: text })))));
+        $('history').replaceChildren(...(state.history.length
+          ? state.history.map((h) => make('li', {},
+              make('span', { textContent: `Hand ${h.round}: ${h.names.join(' & ')}${h.type === 'refill' ? ' refilled' : h.names.length > 1 ? ' split' : ' won'}` }),
+              make('span', { textContent: money(h.amount) })))
+          : [make('li', { textContent: 'No hands yet' })]));
+      },
+
+      refillDialog() {
+        const { startingStack } = state.settings;
+        const { step } = STAKES[state.settings.stakes];
+        const amounts = [...new Set([0.2, 0.5, 1].map((f) => Math.max(step, Math.round(startingStack * f / step) * step)))];
+        $('refillList').replaceChildren(...state.players.map((p) => make('div', { className: 'refill-row' },
+          make('div', {}, make('span', { textContent: p.name }), make('span', { textContent: `${money(p.stack)} left` })),
+          make('div', {}, ...amounts.map((a) => make('button', {
+            type: 'button', className: 'plain', textContent: `+${money(a, { short: true })}`, onclick: () => refill(p, a)
+          }))))));
+      },
+
+      setupDialog() {
+        const { settings } = state;
+        $('currency').value = settings.currency;
+        $('stakes').value = settings.stakes;
+        $('anteInput').value = settings.ante / 100;
+        $('startInput').value = settings.startingStack / 100;
+        $('sound').checked = settings.sound;
+        $('playerEditors').replaceChildren(...state.players.map((p, i) => {
+          const avatar = make('button', { type: 'button', textContent: p.avatar });
+          avatar.setAttribute('aria-label', `Change player ${i + 1} picture`);
+          avatar.onclick = () => { avatar.textContent = AVATARS[(AVATARS.indexOf(avatar.textContent) + 1) % AVATARS.length]; };
+          const name = make('input', { type: 'text', value: p.name, maxLength: 18, required: true, ariaLabel: `Player ${i + 1} name` });
+          const color = make('select', { ariaLabel: `Player ${i + 1} color` },
+            ...Object.entries(COLORS).map(([id, c]) => make('option', { value: id, textContent: c.label })));
+          color.value = color.dataset.was = p.color;
+          color.onchange = () => {
+            // Picking a color someone else has trades with them.
+            for (const other of $('playerEditors').querySelectorAll('select')) {
+              if (other !== color && other.value === color.value) other.value = other.dataset.was = color.dataset.was;
+            }
+            color.dataset.was = color.value;
+          };
+          const stack = make('input', { type: 'number', inputMode: 'decimal', value: p.stack / 100, min: 0, max: 100000, step: 'any', required: true, ariaLabel: `Player ${i + 1} stack` });
+          return make('div', { className: 'player-edit' }, avatar, name, color, stack);
+        }));
+      }
+    };
+
+    function saveSetup(e) {
+      e.preventDefault();
+      $('setupDialog').close();
+      act('Setup saved', () => {
+        Object.assign(state.settings, {
+          currency: $('currency').value,
+          stakes: $('stakes').value,
+          ante: Math.round(Number($('anteInput').value) * 100),
+          startingStack: Math.round(Number($('startInput').value) * 100),
+          sound: $('sound').checked
+        });
+        [...$('playerEditors').children].forEach((row, i) => {
+          const p = state.players[i];
+          const stack = Math.round(Number(row.querySelector('input[type=number]').value) * 100);
+          p.avatar = row.querySelector('button').textContent;
+          p.name = row.querySelector('input[type=text]').value.trim() || `Player ${i + 1}`;
+          p.color = row.querySelector('select').value;
+          p.buyIn = Math.max(0, p.buyIn + stack - p.stack);
+          p.stack = stack;
+        });
+      });
+    }
+
+    function open(id) {
+      if ($('menuDialog').open) $('menuDialog').close();
+      fill[id]?.();
+      $(id).showModal();
+      const body = $(id).querySelector('.body');
+      body.scrollTop = 0;
+    }
+
+    // Events
+    seatsEl.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (!button) return;
+      const p = state.players[button.closest('.seat').dataset.seat];
+      if (button.dataset.chip) bet(p, Number(button.dataset.chip));
+      else toggleFold(p);
+    });
+
+    document.addEventListener('click', (e) => {
+      const opener = e.target.closest('[data-open]');
+      if (opener) open(opener.dataset.open);
+      else if (e.target.closest('[data-close]')) e.target.closest('dialog').close();
+      else if (e.target.id === 'menuDialog') e.target.close();
+    });
+
+    $('ante').onclick = collectAnte;
+    $('pay').onclick = () => open('payDialog');
+    $('undo').onclick = undo;
+    $('payConfirm').onclick = payWinners;
+    $('returnBets').onclick = returnBets;
+    $('resetConfirm').onclick = newGame;
+    $('setupForm').onsubmit = saveSetup;
+    $('stakes').onchange = () => {
+      const preset = STAKES[$('stakes').value];
+      $('anteInput').value = preset.ante / 100;
+      $('startInput').value = preset.start / 100;
+      if ($('stakes').value === 'quarters') $('currency').value = 'dollars';
+    };
+
+    render();
+    showHand();
+  })();
   </script>
 </body>
 </html>
