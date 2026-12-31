@@ -1,0 +1,2473 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Table Pot — Family Chip &amp; Bet Tracker</title>
+  <meta name="description" content="Lightweight game-night table pot and chip tracker for four players, designed for families with kids. Works offline on iPhone and iPad.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icon-180.png">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Table Pot">
+  <meta name="theme-color" content="#103324">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --felt-deep: #0d2b1e;
+      --felt-mid: #14402d;
+      --felt-light: #1b543c;
+      --felt-rail: #091f15;
+      --brass: #e0b354;
+      --brass-bright: #f4cd73;
+      --brass-ink: #271a04;
+      --cream: #faf6ec;
+      --cream-soft: #efe8d8;
+      --cream-border: #d7ccb5;
+      --ink-dark: #18231d;
+      --ink-muted: #4b5c52;
+      --ink-light: #f6f3ea;
+      --ink-light-dim: #c6d6cc;
+      --danger: #c63832;
+      --danger-soft: #fdebe9;
+      --success: #1d7a47;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-card: 0 10px 26px rgba(4, 18, 12, 0.34), 0 2px 6px rgba(4, 18, 12, 0.22);
+      --shadow-pot: 0 16px 38px rgba(4, 18, 12, 0.45), inset 0 1px 0 rgba(255, 248, 224, 0.22);
+      --font-display: "Fraunces", Georgia, "Times New Roman", serif;
+      --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+      /* Distinct player themes with >= 4.5:1 contrast pairings */
+      --p-crimson: #b8322c;
+      --p-crimson-bg: #fcebe9;
+      --p-cobalt: #1e5fa8;
+      --p-cobalt-bg: #eaf2fb;
+      --p-amber: #a85c06;
+      --p-amber-bg: #fcf3e3;
+      --p-emerald: #196b45;
+      --p-emerald-bg: #e7f6ee;
+      --p-plum: #7d3577;
+      --p-plum-bg: #f7ebf6;
+      --p-teal: #116972;
+      --p-teal-bg: #e6f5f7;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background-color: var(--felt-deep);
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      font-family: var(--font-sans);
+      color: var(--ink-light);
+      background-color: var(--felt-deep);
+      background-image:
+        radial-gradient(ellipse 90% 60% at 50% 18%, var(--felt-light) 0%, var(--felt-mid) 48%, var(--felt-deep) 100%),
+        repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.014) 0px, rgba(255, 255, 255, 0.014) 2px, transparent 2px, transparent 6px);
+      padding-top: max(12px, env(safe-area-inset-top));
+      padding-bottom: max(22px, env(safe-area-inset-bottom));
+      padding-inline: max(12px, env(safe-area-inset-left));
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    button, input, select {
+      font: inherit;
+    }
+
+    button {
+      touch-action: manipulation;
+      cursor: pointer;
+    }
+
+    button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible {
+      outline: 3px solid var(--brass-bright);
+      outline-offset: 2px;
+    }
+
+    .app-shell {
+      max-width: 1020px;
+      margin-inline: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Header Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 32% 30%, var(--brass-bright), var(--brass) 65%, #b58326 100%);
+      color: var(--brass-ink);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 18px;
+      border: 2px dashed rgba(39, 26, 4, 0.45);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.25rem, 2.6vw, 1.55rem);
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      line-height: 1.1;
+      color: var(--cream);
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--ink-light-dim);
+      font-weight: 600;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 8px 13px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(250, 246, 236, 0.32);
+      background: rgba(9, 31, 21, 0.56);
+      color: var(--cream);
+      font-size: 0.88rem;
+      font-weight: 700;
+      transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-ghost:hover {
+      background: rgba(9, 31, 21, 0.82);
+      border-color: rgba(244, 205, 115, 0.7);
+    }
+
+    .btn-ghost:active {
+      transform: scale(0.96);
+    }
+
+    .btn-ghost[disabled] {
+      opacity: 0.42;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-icon-only {
+      width: 42px;
+      height: 40px;
+      padding: 0;
+      justify-content: center;
+    }
+
+    .btn-icon-only svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+    }
+
+    /* Center Pot Stage */
+    .pot-stage {
+      background:
+        radial-gradient(circle at 50% 0%, rgba(244, 205, 115, 0.16), transparent 68%),
+        linear-gradient(180deg, rgba(12, 43, 30, 0.92), rgba(8, 29, 20, 0.96));
+      border: 1.5px solid rgba(224, 179, 84, 0.48);
+      border-radius: 24px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow-pot);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 14px 20px;
+    }
+
+    .pot-readout {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      min-width: 0;
+    }
+
+    .pot-visual {
+      width: 66px;
+      height: 66px;
+      border-radius: 18px;
+      background: rgba(250, 246, 236, 0.08);
+      border: 1.5px solid rgba(224, 179, 84, 0.35);
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 8px;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .pot-chip-bar {
+      width: 38px;
+      height: 7px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #b88424, var(--brass-bright), #c9922c);
+      border: 1px solid rgba(39, 26, 4, 0.4);
+      box-shadow: 0 2px 3px rgba(0, 0, 0, 0.35);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .pot-chip-bar:nth-child(2n) {
+      background: linear-gradient(90deg, #b8322c, #e55b52, #b8322c);
+    }
+
+    .pot-chip-bar:nth-child(3n) {
+      background: linear-gradient(90deg, #1d5ba1, #4a90db, #1d5ba1);
+    }
+
+    .pot-empty-dot {
+      font-size: 1.5rem;
+      opacity: 0.55;
+    }
+
+    .pot-numbers {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .pot-meta-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .round-badge {
+      font-size: 0.78rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--brass-bright);
+    }
+
+    .to-match-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(250, 246, 236, 0.14);
+      color: var(--cream);
+      border: 1px solid rgba(250, 246, 236, 0.24);
+    }
+
+    .pot-amount {
+      font-family: var(--font-display);
+      font-size: clamp(2rem, 5vw, 2.85rem);
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--cream);
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    .pot-unit {
+      font-family: var(--font-sans);
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--ink-light-dim);
+      letter-spacing: 0;
+    }
+
+    .pot-amount.pop {
+      animation: potPop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    @keyframes potPop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.07); color: var(--brass-bright); }
+      100% { transform: scale(1); }
+    }
+
+    .pot-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 48px;
+      padding: 10px 20px;
+      border-radius: 14px;
+      border: 1.5px solid #f7d98e;
+      background: linear-gradient(180deg, var(--brass-bright), var(--brass));
+      color: var(--brass-ink);
+      font-size: 1rem;
+      font-weight: 800;
+      box-shadow: 0 5px 14px rgba(0, 0, 0, 0.3);
+      transition: transform 0.12s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      filter: brightness(1.05);
+    }
+
+    .btn-primary:active:not(:disabled) {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      filter: grayscale(0.3);
+    }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 48px;
+      padding: 10px 16px;
+      border-radius: 14px;
+      border: 1.5px solid rgba(250, 246, 236, 0.36);
+      background: rgba(250, 246, 236, 0.12);
+      color: var(--cream);
+      font-size: 0.94rem;
+      font-weight: 700;
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: rgba(250, 246, 236, 0.2);
+    }
+
+    .btn-secondary:active:not(:disabled) {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    .btn-secondary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* 4-Player Grid */
+    .players-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .player-card {
+      background: var(--cream);
+      color: var(--ink-dark);
+      border-radius: var(--radius-lg);
+      border: 2px solid var(--cream-border);
+      box-shadow: var(--shadow-card);
+      padding: 14px 15px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      transition: opacity 0.2s ease, transform 0.18s ease, box-shadow 0.2s ease;
+    }
+
+    .player-card.is-leader {
+      border-color: var(--brass);
+      box-shadow: 0 12px 28px rgba(4, 18, 12, 0.38), 0 0 0 2px rgba(224, 179, 84, 0.4);
+    }
+
+    .player-card.is-folded {
+      opacity: 0.7;
+      background: #e9e4d7;
+    }
+
+    .player-card.just-won {
+      animation: winnerPulse 750ms ease;
+    }
+
+    @keyframes winnerPulse {
+      0%, 100% { transform: scale(1); }
+      30% { transform: scale(1.025); }
+    }
+
+    .player-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .player-identity {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      background: transparent;
+      border: 0;
+      padding: 2px 4px 2px 0;
+      text-align: left;
+      color: inherit;
+      border-radius: 12px;
+    }
+
+    .player-identity:hover .player-name {
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    .avatar-chip {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 1.5rem;
+      background: var(--player-tint);
+      border: 2.5px solid var(--player-color);
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .player-name-wrap {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .player-name-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .player-name {
+      font-size: 1.08rem;
+      font-weight: 800;
+      color: var(--ink-dark);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 150px;
+    }
+
+    .tag-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .tag-kid {
+      background: #fff2cc;
+      color: #6e4500;
+      border: 1px solid #d9a73b;
+    }
+
+    .tag-leader {
+      background: #e3f4ea;
+      color: #125432;
+      border: 1px solid #6ab98d;
+    }
+
+    .tag-folded {
+      background: #ded9cb;
+      color: #3f4742;
+      border: 1px solid #9ea5a0;
+    }
+
+    .player-sub {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .stack-block {
+      text-align: right;
+      flex-shrink: 0;
+    }
+
+    .stack-value {
+      font-family: var(--font-display);
+      font-size: clamp(1.55rem, 3.2vw, 2rem);
+      font-weight: 800;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-dark);
+    }
+
+    .stack-value.is-empty {
+      color: var(--danger);
+    }
+
+    .in-pot-label {
+      margin-top: 4px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--player-color);
+      background: var(--player-tint);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .in-pot-label.zero {
+      color: var(--ink-muted);
+      background: var(--cream-soft);
+    }
+
+    /* Visual chip meter for kids */
+    .chip-meter {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-height: 14px;
+      padding: 4px 8px;
+      background: var(--cream-soft);
+      border-radius: 10px;
+      border: 1px solid rgba(24, 35, 29, 0.08);
+    }
+
+    .chip-dots {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+
+    .chip-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--player-color);
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+    }
+
+    .chip-dot.big {
+      width: 13px;
+      height: 13px;
+      background: #c68d21;
+      border-color: #fff6d9;
+    }
+
+    .chip-meter-note {
+      font-size: 0.73rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Bet buttons row */
+    .bet-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+    }
+
+    .chip-btn {
+      min-height: 46px;
+      border-radius: 12px;
+      border: 2px solid var(--player-color);
+      background: #ffffff;
+      color: var(--player-color);
+      font-size: 0.96rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 4px;
+      box-shadow: 0 2px 0 rgba(24, 35, 29, 0.14);
+      transition: transform 0.1s ease, background-color 0.12s ease, color 0.12s ease;
+    }
+
+    .chip-btn:hover:not(:disabled) {
+      background: var(--player-color);
+      color: #ffffff;
+    }
+
+    .chip-btn:active:not(:disabled) {
+      transform: translateY(1px) scale(0.96);
+    }
+
+    .chip-btn:disabled {
+      opacity: 0.36;
+      border-color: #aeb5b0;
+      color: #5f6a63;
+      background: #f2efe6;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+
+    .card-footer-actions {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+
+    .mini-btn {
+      min-height: 36px;
+      padding: 6px 11px;
+      border-radius: 10px;
+      border: 1.5px solid #c5bda9;
+      background: var(--cream-soft);
+      color: var(--ink-dark);
+      font-size: 0.82rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background-color 0.12s ease, transform 0.1s ease;
+    }
+
+    .mini-btn:hover:not(:disabled) {
+      background: #e5dcc7;
+    }
+
+    .mini-btn:active:not(:disabled) {
+      transform: scale(0.97);
+    }
+
+    .mini-btn:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    .mini-btn.match-btn {
+      background: var(--player-tint);
+      border-color: var(--player-color);
+      color: var(--player-color);
+      font-weight: 800;
+    }
+
+    .mini-btn.refill-btn {
+      background: #fff3cf;
+      border-color: #b58326;
+      color: #5c3b00;
+      font-weight: 800;
+      margin-left: auto;
+    }
+
+    .mini-btn.fold-btn {
+      margin-left: auto;
+    }
+
+    .mini-btn.fold-btn.is-active {
+      background: #2f3b34;
+      color: var(--cream);
+      border-color: #2f3b34;
+    }
+
+    /* Quick Toast Bar */
+    .toast-region {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: 40;
+      pointer-events: none;
+      width: min(92vw, 440px);
+      display: flex;
+      justify-content: center;
+    }
+
+    .toast {
+      background: #10241b;
+      color: var(--cream);
+      border: 1.5px solid var(--brass);
+      border-radius: 999px;
+      padding: 10px 18px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Native Modal Dialogs (Modern Web Guidance compliant) */
+    dialog {
+      color-scheme: light;
+      border: 2px solid var(--cream-border);
+      border-radius: 22px;
+      background: var(--cream);
+      color: var(--ink-dark);
+      padding: 0;
+      width: min(94vw, 540px);
+      max-height: min(88dvh, 760px);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+    }
+
+    dialog[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      background: rgba(6, 19, 13, 0.72);
+      backdrop-filter: blur(3px);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    .dialog-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 20px 12px;
+      border-bottom: 1.5px solid var(--cream-soft);
+      flex-shrink: 0;
+    }
+
+    .dialog-header h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.38rem;
+      font-weight: 800;
+      color: var(--ink-dark);
+    }
+
+    .dialog-close {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1.5px solid #c9c0ac;
+      background: var(--cream-soft);
+      color: var(--ink-dark);
+      font-size: 1.2rem;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+    }
+
+    .dialog-body {
+      padding: 16px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .dialog-footer {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 10px;
+      padding: 12px 20px 16px;
+      border-top: 1.5px solid var(--cream-soft);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .dialog-btn-cancel {
+      min-height: 44px;
+      padding: 9px 16px;
+      border-radius: 12px;
+      border: 1.5px solid #bdb49f;
+      background: var(--cream-soft);
+      color: var(--ink-dark);
+      font-weight: 700;
+    }
+
+    .dialog-btn-confirm {
+      min-height: 44px;
+      padding: 9px 18px;
+      border-radius: 12px;
+      border: 1.5px solid #125633;
+      background: var(--success);
+      color: #ffffff;
+      font-weight: 800;
+    }
+
+    .dialog-btn-confirm:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .dialog-btn-danger {
+      min-height: 44px;
+      padding: 9px 18px;
+      border-radius: 12px;
+      border: 1.5px solid #8f221d;
+      background: var(--danger);
+      color: #ffffff;
+      font-weight: 800;
+    }
+
+    /* Winner picker grid */
+    .winner-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .winner-option {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      padding: 14px 10px;
+      border-radius: 16px;
+      border: 2px solid #cfc6b2;
+      background: #ffffff;
+      color: var(--ink-dark);
+      font-weight: 800;
+      text-align: center;
+      transition: transform 0.12s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+
+    .winner-option[aria-pressed="true"] {
+      border-color: var(--success);
+      background: #e3f5eb;
+      box-shadow: 0 0 0 2px rgba(29, 122, 71, 0.25);
+    }
+
+    .winner-option .win-avatar {
+      font-size: 1.9rem;
+      line-height: 1;
+    }
+
+    .winner-option .win-status {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .winner-option[aria-pressed="true"] .win-status {
+      color: #135a33;
+    }
+
+    .payout-preview {
+      background: var(--cream-soft);
+      border: 1.5px solid #d5cab3;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--ink-dark);
+    }
+
+    .payout-preview small {
+      display: block;
+      margin-top: 4px;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink-dark);
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--success);
+    }
+
+    /* Settings & Player editor */
+    .form-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .form-section h2 {
+      margin: 0;
+      font-size: 0.88rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--ink-muted);
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--ink-muted);
+    }
+
+    .field input, .field select {
+      min-height: 42px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      border: 1.5px solid #bfb6a1;
+      background: #ffffff;
+      color: var(--ink-dark);
+      font-weight: 700;
+    }
+
+    .player-edit-row {
+      background: #ffffff;
+      border: 1.5px solid #d7ccb5;
+      border-radius: 14px;
+      padding: 10px 12px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .avatar-cycle-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: 2px solid #c9c0ac;
+      background: var(--cream-soft);
+      font-size: 1.45rem;
+      display: grid;
+      place-items: center;
+    }
+
+    .player-edit-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .player-edit-top {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .player-edit-top input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      min-height: 38px;
+      padding: 6px 10px;
+      border-radius: 9px;
+      border: 1.5px solid #bfb6a1;
+      background: #ffffff;
+      color: var(--ink-dark);
+      font-weight: 700;
+    }
+
+    .player-edit-bottom {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+
+    .player-edit-bottom select {
+      min-height: 34px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1.5px solid #bfb6a1;
+      background: #ffffff;
+      color: var(--ink-dark);
+      font-weight: 700;
+    }
+
+    .stack-input {
+      width: 82px;
+      min-height: 34px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1.5px solid #bfb6a1;
+      background: #ffffff;
+      color: var(--ink-dark);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Standings & History */
+    .standings-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    .standings-table th, .standings-table td {
+      padding: 9px 8px;
+      text-align: left;
+      border-bottom: 1px solid #dfd6c3;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .standings-table th {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+    }
+
+    .standings-table td.num, .standings-table th.num {
+      text-align: right;
+    }
+
+    .net-pos {
+      color: #136339;
+      font-weight: 800;
+    }
+
+    .net-neg {
+      color: #b02a25;
+      font-weight: 800;
+    }
+
+    .history-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .history-item {
+      background: #ffffff;
+      border: 1.5px solid #dfd6c3;
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.88rem;
+    }
+
+    .history-item strong {
+      color: var(--ink-dark);
+    }
+
+    .history-time {
+      font-size: 0.75rem;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 18px 10px;
+      color: var(--ink-muted);
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    /* Celebration canvas */
+    #confettiCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 720px) {
+      .pot-stage {
+        grid-template-columns: 1fr;
+        padding: 14px 15px;
+      }
+
+      .pot-controls {
+        justify-content: stretch;
+      }
+
+      .pot-controls > button {
+        flex: 1 1 130px;
+      }
+    }
+
+    @media (max-width: 620px) {
+      .players-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .field-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    @media (forced-colors: active) {
+      .player-card, .pot-stage, dialog, .chip-btn, .btn-primary, .btn-secondary, .btn-ghost {
+        border: 2px solid ButtonText;
+      }
+      .chip-dot, .pot-chip-bar {
+        border: 2px solid CanvasText;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="confettiCanvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true" id="brandMark">🪙</div>
+        <div class="brand-text">
+          <h1>Table Pot</h1>
+          <div class="brand-sub" id="modeSubtitle">Family Chip Tracker · 4 Players</div>
+        </div>
+      </div>
+
+      <nav class="topbar-actions" aria-label="Table controls">
+        <button type="button" class="btn-ghost" id="btnUndo" disabled aria-label="Undo last action">
+          <span aria-hidden="true">↩</span><span>Undo</span>
+        </button>
+        <button type="button" class="btn-ghost" id="btnHistory">
+          <span aria-hidden="true">🏆</span><span>Scores</span>
+        </button>
+        <button type="button" class="btn-ghost" id="btnSettings">
+          <span aria-hidden="true">⚙</span><span>Setup</span>
+        </button>
+        <button type="button" class="btn-ghost btn-icon-only" id="btnSound" aria-pressed="true" aria-label="Toggle sound effects" title="Sound effects">
+          <span aria-hidden="true" id="soundIcon"></span>
+        </button>
+      </nav>
+    </header>
+
+    <main>
+      <section class="pot-stage" aria-label="Current pot">
+        <div class="pot-readout">
+          <div class="pot-visual" id="potVisual" aria-hidden="true"></div>
+          <div class="pot-numbers">
+            <div class="pot-meta-row">
+              <span class="round-badge" id="roundLabel">Round 1</span>
+              <span class="to-match-pill" id="toMatchPill">No bets yet</span>
+            </div>
+            <div class="pot-amount" id="potAmount">
+              <span id="potValueText">0</span>
+              <span class="pot-unit" id="potUnitText">chips</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pot-controls">
+          <button type="button" class="btn-secondary" id="btnAnteAll">
+            <span aria-hidden="true">🪙</span>
+            <span id="anteBtnLabel">Ante All (+5)</span>
+          </button>
+          <button type="button" class="btn-primary" id="btnAwardPot" disabled>
+            <span aria-hidden="true">🏆</span>
+            <span>Award Pot</span>
+          </button>
+        </div>
+      </section>
+
+      <section class="players-grid" id="playersGrid" aria-label="Players" style="margin-top: 14px;"></section>
+    </main>
+  </div>
+
+  <div class="toast-region" aria-live="polite" aria-atomic="true">
+    <div class="toast" id="toastEl"></div>
+  </div>
+  <div class="sr-only" id="liveAnnouncer" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Award / Split Pot Dialog -->
+  <dialog id="awardDialog" closedby="any" aria-labelledby="awardTitle">
+    <div class="dialog-header">
+      <h1 id="awardTitle">Who Won the Pot?</h1>
+      <button type="button" class="dialog-close" data-close-dialog="awardDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <p style="margin:0;color:var(--ink-muted);font-weight:600;font-size:0.92rem;">
+        Tap one winner, or tap multiple players to split the pot evenly.
+      </p>
+      <div class="winner-grid" id="winnerGrid"></div>
+      <div class="payout-preview" id="payoutPreview">Select at least one winner to see payout.</div>
+      <label class="checkbox-row" id="remainderRow" hidden>
+        <input type="checkbox" id="keepRemainderCheck" checked>
+        <span>Keep odd remainder in pot for next round</span>
+      </label>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="dialog-btn-cancel" data-close-dialog="awardDialog" autofocus>Cancel</button>
+      <button type="button" class="dialog-btn-confirm" id="btnConfirmAward" disabled>Give Winnings</button>
+    </div>
+  </dialog>
+
+  <!-- Scores & History Dialog -->
+  <dialog id="historyDialog" closedby="any" aria-labelledby="historyTitle">
+    <div class="dialog-header">
+      <h1 id="historyTitle">Scores &amp; History</h1>
+      <button type="button" class="dialog-close" data-close-dialog="historyDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <div class="form-section">
+        <h2>Standings</h2>
+        <table class="standings-table">
+          <thead>
+            <tr>
+              <th>Player</th>
+              <th class="num">Wins</th>
+              <th class="num">Stack</th>
+              <th class="num">Net</th>
+            </tr>
+          </thead>
+          <tbody id="standingsBody"></tbody>
+        </table>
+      </div>
+      <div class="form-section">
+        <h2>Recent Rounds &amp; Top-Ups</h2>
+        <ul class="history-list" id="historyList"></ul>
+      </div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="dialog-btn-cancel" data-close-dialog="historyDialog" autofocus>Done</button>
+    </div>
+  </dialog>
+
+  <!-- Setup & Players Dialog -->
+  <dialog id="settingsDialog" closedby="any" aria-labelledby="settingsTitle">
+    <div class="dialog-header">
+      <h1 id="settingsTitle">Table Setup &amp; Players</h1>
+      <button type="button" class="dialog-close" data-close-dialog="settingsDialog" aria-label="Close">×</button>
+    </div>
+    <form id="settingsForm" class="dialog-body">
+      <div class="form-section">
+        <h2>Game Settings</h2>
+        <div class="field-grid">
+          <div class="field">
+            <label for="currencySelect">Display Mode</label>
+            <select id="currencySelect">
+              <option value="chips">Play Chips (🪙)</option>
+              <option value="stars">Gold Stars (⭐)</option>
+              <option value="dollars">Dollars ($)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="stakesSelect">Quick Bet Buttons</label>
+            <select id="stakesSelect">
+              <option value="kids">Small Stakes (1, 2, 5, 10)</option>
+              <option value="classic">Classic (1, 5, 10, 25)</option>
+              <option value="big">Big Table (5, 10, 25, 50)</option>
+              <option value="quarters">Quarters ($0.25, $0.50, $1, $2)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="startingStackInput">Starting Stack</label>
+            <input id="startingStackInput" type="number" min="1" max="10000" step="1" required>
+          </div>
+          <div class="field">
+            <label for="anteInput">Default Ante</label>
+            <input id="anteInput" type="number" min="0.25" max="1000" step="any" required>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-section">
+        <h2>Players (Tap avatar to change)</h2>
+        <div id="playerEditors" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div class="form-section" style="padding-top:4px;border-top:1.5px solid var(--cream-soft);">
+        <h2>New Session</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="dialog-btn-cancel" id="btnReturnPot" style="font-size:0.86rem;">
+            Return Pot to Players
+          </button>
+          <button type="button" class="dialog-btn-danger" id="btnOpenReset" style="font-size:0.86rem;">
+            New Game (Reset Stacks)
+          </button>
+        </div>
+      </div>
+    </form>
+    <div class="dialog-footer">
+      <button type="button" class="dialog-btn-cancel" data-close-dialog="settingsDialog">Cancel</button>
+      <button type="submit" form="settingsForm" class="dialog-btn-confirm" id="btnSaveSettings">Save Changes</button>
+    </div>
+  </dialog>
+
+  <!-- Confirm Reset Dialog -->
+  <dialog id="resetDialog" closedby="any" aria-labelledby="resetTitle">
+    <div class="dialog-header">
+      <h1 id="resetTitle">Start a Fresh Game?</h1>
+      <button type="button" class="dialog-close" data-close-dialog="resetDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <p style="margin:0;line-height:1.45;font-weight:600;color:var(--ink-dark);">
+        This resets every player back to the starting stack, clears the pot, and starts at Round 1. Player names, avatars, and settings are kept.
+      </p>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="dialog-btn-cancel" data-close-dialog="resetDialog" autofocus>Keep Current Game</button>
+      <button type="button" class="dialog-btn-danger" id="btnConfirmReset">Reset Game</button>
+    </div>
+  </dialog>
+
+  <!-- Quick Refill / Top-Up Dialog -->
+  <dialog id="refillDialog" closedby="any" aria-labelledby="refillTitle">
+    <div class="dialog-header">
+      <h1 id="refillTitle">Refill Chips</h1>
+      <button type="button" class="dialog-close" data-close-dialog="refillDialog" aria-label="Close">×</button>
+    </div>
+    <div class="dialog-body">
+      <p id="refillDesc" style="margin:0;font-weight:600;color:var(--ink-muted);"></p>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;" id="refillPresets"></div>
+    </div>
+    <div class="dialog-footer">
+      <button type="button" class="dialog-btn-cancel" data-close-dialog="refillDialog" autofocus>Cancel</button>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      'use strict';
+
+      const STORAGE_KEY = 'tablePotState_v1';
+      const MAX_UNDO = 40;
+
+      const AVATARS = ['👑', '🦉', '🦖', '🦊', '🐼', '🚀', '🦁', '🦄', '🐙', '🐱', '🐉', '🐻', '🐸', '⭐'];
+
+      const COLOR_THEMES = [
+        { id: 'cobalt',  label: 'Blue',   hex: 'var(--p-cobalt)',  bg: 'var(--p-cobalt-bg)' },
+        { id: 'emerald', label: 'Green',  hex: 'var(--p-emerald)', bg: 'var(--p-emerald-bg)' },
+        { id: 'crimson', label: 'Red',    hex: 'var(--p-crimson)', bg: 'var(--p-crimson-bg)' },
+        { id: 'amber',   label: 'Gold',   hex: 'var(--p-amber)',   bg: 'var(--p-amber-bg)' },
+        { id: 'plum',    label: 'Plum',   hex: 'var(--p-plum)',    bg: 'var(--p-plum-bg)' },
+        { id: 'teal',    label: 'Teal',   hex: 'var(--p-teal)',    bg: 'var(--p-teal-bg)' }
+      ];
+
+      // Stored internally in hundredths (1 chip = 100, $0.25 = 25) to avoid float drift
+      const STAKES_PRESETS = {
+        kids:     { label: 'Small Stakes', chips: [100, 200, 500, 1000],  defaultAnte: 200, defaultStart: 5000, step: 100 },
+        classic:  { label: 'Classic',      chips: [100, 500, 1000, 2500], defaultAnte: 500, defaultStart: 10000, step: 100 },
+        big:      { label: 'Big Table',    chips: [500, 1000, 2500, 5000], defaultAnte: 500, defaultStart: 20000, step: 100 },
+        quarters: { label: 'Quarters',     chips: [25, 50, 100, 200],     defaultAnte: 25,  defaultStart: 1000, step: 25 }
+      };
+
+      const CURRENCY_META = {
+        chips:   { icon: '🪙', singular: 'chip', plural: 'chips', prefix: '' },
+        stars:   { icon: '⭐', singular: 'star', plural: 'stars', prefix: '' },
+        dollars: { icon: '💵', singular: '',     plural: '',      prefix: '$' }
+      };
+
+      function createDefaultState() {
+        return {
+          settings: {
+            currency: 'chips',
+            stakes: 'classic',
+            startingStack: 10000, // 100 chips
+            ante: 500,            // 5 chips
+            sound: true
+          },
+          round: 1,
+          pot: 0,
+          players: [
+            { id: 'p1', name: 'Player 1', avatar: '👑', color: 'cobalt',  isKid: false, stack: 10000, buyIn: 10000, roundBet: 0, folded: false, wins: 0 },
+            { id: 'p2', name: 'Player 2', avatar: '🦉', color: 'emerald', isKid: false, stack: 10000, buyIn: 10000, roundBet: 0, folded: false, wins: 0 },
+            { id: 'p3', name: 'Kid 1',    avatar: '🦖', color: 'crimson', isKid: true,  stack: 10000, buyIn: 10000, roundBet: 0, folded: false, wins: 0 },
+            { id: 'p4', name: 'Kid 2',    avatar: '🦊', color: 'amber',   isKid: true,  stack: 10000, buyIn: 10000, roundBet: 0, folded: false, wins: 0 }
+          ],
+          history: []
+        };
+      }
+
+      let state = loadState();
+      let undoStack = [];
+      let selectedWinners = new Set();
+      let activeRefillPlayerId = null;
+      let toastTimer = null;
+      let audioCtx = null;
+      let lastWonIds = new Set();
+
+      // DOM refs
+      const $ = (id) => document.getElementById(id);
+      const playersGrid = $('playersGrid');
+      const potValueText = $('potValueText');
+      const potUnitText = $('potUnitText');
+      const potAmountEl = $('potAmount');
+      const potVisual = $('potVisual');
+      const roundLabel = $('roundLabel');
+      const toMatchPill = $('toMatchPill');
+      const btnUndo = $('btnUndo');
+      const btnAnteAll = $('btnAnteAll');
+      const anteBtnLabel = $('anteBtnLabel');
+      const btnAwardPot = $('btnAwardPot');
+      const btnSound = $('btnSound');
+      const soundIcon = $('soundIcon');
+      const brandMark = $('brandMark');
+      const modeSubtitle = $('modeSubtitle');
+      const toastEl = $('toastEl');
+      const liveAnnouncer = $('liveAnnouncer');
+
+      const awardDialog = $('awardDialog');
+      const historyDialog = $('historyDialog');
+      const settingsDialog = $('settingsDialog');
+      const resetDialog = $('resetDialog');
+      const refillDialog = $('refillDialog');
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return createDefaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.players) || parsed.players.length !== 4) {
+            return createDefaultState();
+          }
+          const def = createDefaultState();
+          return {
+            settings: { ...def.settings, ...(parsed.settings || {}) },
+            round: typeof parsed.round === 'number' && parsed.round >= 1 ? parsed.round : 1,
+            pot: typeof parsed.pot === 'number' && parsed.pot >= 0 ? parsed.pot : 0,
+            players: parsed.players.map((p, idx) => ({
+              ...def.players[idx],
+              ...p,
+              stack: Math.max(0, Math.round(Number(p.stack) || 0)),
+              buyIn: Math.max(0, Math.round(Number(p.buyIn) || 0)),
+              roundBet: Math.max(0, Math.round(Number(p.roundBet) || 0)),
+              wins: Math.max(0, Math.round(Number(p.wins) || 0)),
+              folded: Boolean(p.folded),
+              isKid: Boolean(p.isKid)
+            })),
+            history: Array.isArray(parsed.history) ? parsed.history.slice(0, 60) : []
+          };
+        } catch {
+          return createDefaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {
+          // Ignore storage quota errors in private browsing
+        }
+      }
+
+      function cloneState() {
+        return JSON.parse(JSON.stringify(state));
+      }
+
+      function pushUndo(label) {
+        undoStack.push({ snapshot: cloneState(), label });
+        if (undoStack.length > MAX_UNDO) undoStack.shift();
+      }
+
+      // Formatting helpers
+      function hasAnyFractional() {
+        if (state.settings.stakes === 'quarters') return true;
+        if (state.pot % 100 !== 0 || state.settings.ante % 100 !== 0) return true;
+        return state.players.some((p) => p.stack % 100 !== 0 || p.roundBet % 100 !== 0);
+      }
+
+      function formatAmount(units100, { signed = false, compact = false } = {}) {
+        const mode = state.settings.currency;
+        const abs = Math.abs(units100);
+        const sign = units100 < 0 ? '−' : (signed && units100 > 0 ? '+' : '');
+        const dollars = abs / 100;
+        const showDecimals = abs % 100 !== 0 || (mode === 'dollars' && !compact && hasAnyFractional());
+
+        let numStr;
+        if (showDecimals) {
+          numStr = dollars.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        } else {
+          numStr = Math.round(dollars).toLocaleString();
+        }
+
+        if (mode === 'dollars') {
+          return `${sign}$${numStr}`;
+        }
+        return `${sign}${numStr}`;
+      }
+
+      function formatWithUnit(units100) {
+        const mode = state.settings.currency;
+        const base = formatAmount(units100);
+        if (mode === 'dollars') return base;
+        const meta = CURRENCY_META[mode];
+        const label = units100 === 100 ? meta.singular : meta.plural;
+        return `${base} ${label}`;
+      }
+
+      function getColorTheme(colorId) {
+        return COLOR_THEMES.find((c) => c.id === colorId) || COLOR_THEMES[0];
+      }
+
+      function getActivePreset() {
+        return STAKES_PRESETS[state.settings.stakes] || STAKES_PRESETS.classic;
+      }
+
+      function getHighestBet() {
+        return state.players.reduce((max, p) => Math.max(max, p.roundBet), 0);
+      }
+
+      function getLeaderIds() {
+        const maxStack = Math.max(...state.players.map((p) => p.stack));
+        if (maxStack <= 0) return new Set();
+        const leaders = state.players.filter((p) => p.stack === maxStack);
+        // Only highlight leader badge if not everyone is tied
+        if (leaders.length === state.players.length) return new Set();
+        return new Set(leaders.map((p) => p.id));
+      }
+
+      // Gentle synthesized Web Audio effects
+      function playTone(type) {
+        if (!state.settings.sound) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+
+          const now = audioCtx.currentTime;
+          if (type === 'chip') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(680, now);
+            osc.frequency.exponentialRampToValueAtTime(1180, now + 0.055);
+            gain.gain.setValueAtTime(0.11, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.09);
+          } else if (type === 'ante') {
+            [520, 660, 790].forEach((freq, i) => {
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(freq, now + i * 0.045);
+              gain.gain.setValueAtTime(0.08, now + i * 0.045);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.045 + 0.1);
+              osc.connect(gain).connect(audioCtx.destination);
+              osc.start(now + i * 0.045);
+              osc.stop(now + i * 0.045 + 0.11);
+            });
+          } else if (type === 'win') {
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+              const osc = audioCtx.createOscillator();
+              const gain = audioCtx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, now + i * 0.08);
+              gain.gain.setValueAtTime(0.12, now + i * 0.08);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.28);
+              osc.connect(gain).connect(audioCtx.destination);
+              osc.start(now + i * 0.08);
+              osc.stop(now + i * 0.08 + 0.3);
+            });
+          } else if (type === 'undo') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(440, now);
+            osc.frequency.exponentialRampToValueAtTime(300, now + 0.09);
+            gain.gain.setValueAtTime(0.08, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.11);
+          }
+        } catch {
+          // Audio unavailable
+        }
+      }
+
+      // Lightweight confetti burst for round wins
+      function burstConfetti() {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const canvas = $('confettiCanvas');
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        ctx.scale(dpr, dpr);
+
+        const colors = ['#f4cd73', '#e05347', '#3588e0', '#38b56b', '#faf6ec'];
+        const particles = Array.from({ length: 58 }, () => ({
+          x: window.innerWidth * (0.25 + Math.random() * 0.5),
+          y: window.innerHeight * 0.28,
+          vx: (Math.random() - 0.5) * 11,
+          vy: -4 - Math.random() * 8,
+          size: 6 + Math.random() * 6,
+          rot: Math.random() * Math.PI * 2,
+          vr: (Math.random() - 0.5) * 0.26,
+          color: colors[Math.floor(Math.random() * colors.length)],
+          life: 1
+        }));
+
+        let frame = 0;
+        function tick() {
+          ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+          let alive = false;
+          for (const p of particles) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.28;
+            p.rot += p.vr;
+            p.life -= 0.015;
+            if (p.life > 0 && p.y < window.innerHeight + 30) {
+              alive = true;
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, p.life);
+              ctx.translate(p.x, p.y);
+              ctx.rotate(p.rot);
+              ctx.fillStyle = p.color;
+              ctx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+              ctx.restore();
+            }
+          }
+          frame++;
+          if (alive && frame < 95) {
+            requestAnimationFrame(tick);
+          } else {
+            ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+          }
+        }
+        requestAnimationFrame(tick);
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        liveAnnouncer.textContent = msg;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('show');
+        }, 2400);
+      }
+
+      function pulsePot() {
+        potAmountEl.classList.remove('pop');
+        void potAmountEl.offsetWidth;
+        potAmountEl.classList.add('pop');
+      }
+
+      // Game Actions
+      function placeBet(playerId, amount) {
+        const player = state.players.find((p) => p.id === playerId);
+        if (!player || player.folded) return;
+        const actual = Math.min(amount, player.stack);
+        if (actual <= 0) {
+          showToast(`${player.name} is out of ${CURRENCY_META[state.settings.currency].plural || 'funds'} — tap Refill!`);
+          return;
+        }
+        pushUndo(`${player.name} bet ${formatWithUnit(actual)}`);
+        player.stack -= actual;
+        player.roundBet += actual;
+        state.pot += actual;
+        saveState();
+        playTone('chip');
+        render();
+        pulsePot();
+      }
+
+      function matchHighestBet(playerId) {
+        const player = state.players.find((p) => p.id === playerId);
+        const highest = getHighestBet();
+        if (!player || player.folded || highest <= player.roundBet) return;
+        const diff = highest - player.roundBet;
+        const actual = Math.min(diff, player.stack);
+        if (actual <= 0) return;
+        pushUndo(`${player.name} matched ${formatWithUnit(actual)}`);
+        player.stack -= actual;
+        player.roundBet += actual;
+        state.pot += actual;
+        saveState();
+        playTone('chip');
+        render();
+        pulsePot();
+        if (actual < diff) {
+          showToast(`${player.name} went All-In with ${formatWithUnit(actual)}!`);
+        }
+      }
+
+      function goAllIn(playerId) {
+        const player = state.players.find((p) => p.id === playerId);
+        if (!player || player.folded || player.stack <= 0) return;
+        const amount = player.stack;
+        pushUndo(`${player.name} went All-In (${formatWithUnit(amount)})`);
+        player.stack = 0;
+        player.roundBet += amount;
+        state.pot += amount;
+        saveState();
+        playTone('ante');
+        render();
+        pulsePot();
+        showToast(`${player.name} is ALL-IN! (${formatWithUnit(amount)})`);
+      }
+
+      function toggleFold(playerId) {
+        const player = state.players.find((p) => p.id === playerId);
+        if (!player) return;
+        pushUndo(`${player.name} ${player.folded ? 'rejoined' : 'folded'}`);
+        player.folded = !player.folded;
+        saveState();
+        render();
+        showToast(player.folded ? `${player.name} folded this round` : `${player.name} is back in this round`);
+      }
+
+      function collectAnteAll() {
+        const ante = state.settings.ante;
+        const eligible = state.players.filter((p) => !p.folded && p.stack > 0);
+        if (eligible.length === 0) {
+          showToast('No active players have chips left for ante.');
+          return;
+        }
+        pushUndo(`Ante all (${formatWithUnit(ante)})`);
+        let collected = 0;
+        for (const p of eligible) {
+          const put = Math.min(ante, p.stack);
+          p.stack -= put;
+          p.roundBet += put;
+          state.pot += put;
+          collected += put;
+        }
+        saveState();
+        playTone('ante');
+        render();
+        pulsePot();
+        showToast(`Collected ${formatWithUnit(collected)} in antes!`);
+      }
+
+      function undoLastAction() {
+        if (undoStack.length === 0) return;
+        const last = undoStack.pop();
+        state = last.snapshot;
+        lastWonIds.clear();
+        saveState();
+        playTone('undo');
+        render();
+        showToast(`Undid: ${last.label}`);
+      }
+
+      function returnPotToPlayers() {
+        const hasBets = state.players.some((p) => p.roundBet > 0);
+        if (!hasBets && state.pot === 0) {
+          showToast('The pot is already empty.');
+          return;
+        }
+        pushUndo('Return pot to players');
+        let returned = 0;
+        for (const p of state.players) {
+          p.stack += p.roundBet;
+          returned += p.roundBet;
+          p.roundBet = 0;
+          p.folded = false;
+        }
+        state.pot = Math.max(0, state.pot - returned);
+        saveState();
+        playTone('undo');
+        settingsDialog.close();
+        render();
+        showToast('Returned round bets back to players.');
+      }
+
+      function refillPlayer(playerId, amount) {
+        const player = state.players.find((p) => p.id === playerId);
+        if (!player || amount <= 0) return;
+        pushUndo(`Refill ${player.name} +${formatWithUnit(amount)}`);
+        player.stack += amount;
+        player.buyIn += amount;
+        state.history.unshift({
+          type: 'refill',
+          round: state.round,
+          amount,
+          names: [player.name],
+          time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        });
+        if (state.history.length > 60) state.history.pop();
+        saveState();
+        playTone('ante');
+        refillDialog.close();
+        render();
+        showToast(`Added ${formatWithUnit(amount)} to ${player.name}'s stack!`);
+      }
+
+      // Award / Split Pot Flow
+      function openAwardDialog() {
+        if (state.pot <= 0) return;
+        selectedWinners.clear();
+        // Auto-select sole remaining active player if 3 folded
+        const activePlayers = state.players.filter((p) => !p.folded);
+        if (activePlayers.length === 1) {
+          selectedWinners.add(activePlayers[0].id);
+        }
+        renderAwardDialog();
+        awardDialog.showModal();
+      }
+
+      function computePayout() {
+        const ids = Array.from(selectedWinners);
+        const count = ids.length;
+        if (count === 0) return { count: 0, each: 0, remainder: 0 };
+        const step = getActivePreset().step;
+        const totalUnits = Math.floor(state.pot / step);
+        const eachUnits = Math.floor(totalUnits / count);
+        const each = eachUnits * step;
+        const remainder = state.pot - each * count;
+        return { count, each, remainder, ids };
+      }
+
+      function renderAwardDialog() {
+        const grid = $('winnerGrid');
+        grid.innerHTML = '';
+        for (const p of state.players) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'winner-option';
+          const isSelected = selectedWinners.has(p.id);
+          btn.setAttribute('aria-pressed', String(isSelected));
+          btn.innerHTML = `
+            <span class="win-avatar" aria-hidden="true">${p.avatar}</span>
+            <span>${escapeHtml(p.name)}</span>
+            <span class="win-status">${isSelected ? '✓ Selected' : (p.folded ? 'Folded (still selectable)' : 'Tap to pick')}</span>
+          `;
+          btn.addEventListener('click', () => {
+            if (selectedWinners.has(p.id)) {
+              selectedWinners.delete(p.id);
+            } else {
+              selectedWinners.add(p.id);
+            }
+            renderAwardDialog();
+          });
+          grid.appendChild(btn);
+        }
+
+        const payout = computePayout();
+        const preview = $('payoutPreview');
+        const remainderRow = $('remainderRow');
+        const confirmBtn = $('btnConfirmAward');
+
+        if (payout.count === 0) {
+          preview.textContent = `Pot has ${formatWithUnit(state.pot)}. Select one or more winners above.`;
+          remainderRow.hidden = true;
+          confirmBtn.disabled = true;
+        } else {
+          confirmBtn.disabled = false;
+          const winnerNames = state.players
+            .filter((p) => selectedWinners.has(p.id))
+            .map((p) => p.name);
+          const keepRem = $('keepRemainderCheck').checked;
+          if (payout.count === 1) {
+            preview.innerHTML = `<strong>${escapeHtml(winnerNames[0])}</strong> wins the full pot of <strong>${formatWithUnit(state.pot)}</strong>!`;
+            remainderRow.hidden = true;
+          } else {
+            let remText = '';
+            if (payout.remainder > 0) {
+              remainderRow.hidden = false;
+              remText = keepRem
+                ? `Odd remainder (${formatWithUnit(payout.remainder)}) stays in the pot for Round ${state.round + 1}.`
+                : `Odd remainder (${formatWithUnit(payout.remainder)}) goes to ${escapeHtml(winnerNames[0])}.`;
+            } else {
+              remainderRow.hidden = true;
+            }
+            preview.innerHTML = `Split between <strong>${winnerNames.map(escapeHtml).join(' & ')}</strong>: <strong>${formatWithUnit(payout.each)}</strong> each.${remText ? `<small>${remText}</small>` : ''}`;
+          }
+        }
+      }
+
+      function confirmAwardPot() {
+        const payout = computePayout();
+        if (payout.count === 0 || state.pot <= 0) return;
+
+        const winnerPlayers = state.players.filter((p) => selectedWinners.has(p.id));
+        const names = winnerPlayers.map((p) => p.name);
+        const potTotal = state.pot;
+        const keepRem = $('keepRemainderCheck').checked;
+
+        pushUndo(`Round ${state.round} pot (${formatWithUnit(potTotal)}) to ${names.join(' & ')}`);
+
+        winnerPlayers.forEach((p, idx) => {
+          let gain = payout.each;
+          if (payout.remainder > 0 && !keepRem && idx === 0) {
+            gain += payout.remainder;
+          }
+          p.stack += gain;
+          p.wins += 1;
+        });
+
+        const carryover = (payout.remainder > 0 && keepRem) ? payout.remainder : 0;
+        state.history.unshift({
+          type: 'win',
+          round: state.round,
+          amount: potTotal - carryover,
+          names,
+          split: winnerPlayers.length > 1,
+          time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        });
+        if (state.history.length > 60) state.history.pop();
+
+        for (const p of state.players) {
+          p.roundBet = 0;
+          p.folded = false;
+        }
+        state.pot = carryover;
+        state.round += 1;
+
+        lastWonIds = new Set(winnerPlayers.map((p) => p.id));
+        saveState();
+        awardDialog.close();
+        playTone('win');
+        burstConfetti();
+        render();
+        showToast(
+          winnerPlayers.length === 1
+            ? `🏆 ${names[0]} won ${formatWithUnit(potTotal)}!`
+            : `🏆 ${names.join(' & ')} split ${formatWithUnit(potTotal - carryover)}!`
+        );
+        setTimeout(() => { lastWonIds.clear(); }, 900);
+      }
+
+      // Open Refill Dialog
+      function openRefillDialog(playerId) {
+        const player = state.players.find((p) => p.id === playerId);
+        if (!player) return;
+        activeRefillPlayerId = playerId;
+        $('refillTitle').textContent = `Refill ${player.name}`;
+        $('refillDesc').textContent = `Current stack: ${formatWithUnit(player.stack)}. Choose how much to add from the bank (tracked in Net scores):`;
+
+        const start = state.settings.startingStack;
+        const options = Array.from(new Set([
+          Math.max(getActivePreset().step, Math.round(start * 0.25 / getActivePreset().step) * getActivePreset().step),
+          Math.max(getActivePreset().step, Math.round(start * 0.5 / getActivePreset().step) * getActivePreset().step),
+          start
+        ]));
+
+        const wrap = $('refillPresets');
+        wrap.innerHTML = '';
+        for (const amt of options) {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'dialog-btn-confirm';
+          b.textContent = `+${formatAmount(amt, { compact: true })}`;
+          b.addEventListener('click', () => refillPlayer(playerId, amt));
+          wrap.appendChild(b);
+        }
+        refillDialog.showModal();
+      }
+
+      // Open History & Standings Dialog
+      function openHistoryDialog() {
+        const tbody = $('standingsBody');
+        tbody.innerHTML = '';
+        const sorted = [...state.players].sort((a, b) => b.stack - a.stack);
+        for (const p of sorted) {
+          const net = (p.stack + p.roundBet) - p.buyIn;
+          const netClass = net > 0 ? 'net-pos' : (net < 0 ? 'net-neg' : '');
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><span aria-hidden="true">${p.avatar}</span> <strong>${escapeHtml(p.name)}</strong>${p.isKid ? ' <span class="tag-pill tag-kid">Kid</span>' : ''}</td>
+            <td class="num">${p.wins}</td>
+            <td class="num"><strong>${formatAmount(p.stack)}</strong></td>
+            <td class="num ${netClass}">${net === 0 ? '0' : formatAmount(net, { signed: true })}</td>
+          `;
+          tbody.appendChild(tr);
+        }
+
+        const list = $('historyList');
+        list.innerHTML = '';
+        if (state.history.length === 0) {
+          list.innerHTML = '<li class="empty-state">No rounds finished yet. Place bets and award your first pot!</li>';
+        } else {
+          for (const entry of state.history) {
+            const li = document.createElement('li');
+            li.className = 'history-item';
+            if (entry.type === 'win') {
+              li.innerHTML = `
+                <div>
+                  <strong>Round ${entry.round}: ${entry.names.map(escapeHtml).join(' & ')}</strong>
+                  <div class="history-time">${entry.split ? 'Split pot' : 'Won pot'} · ${escapeHtml(entry.time)}</div>
+                </div>
+                <strong class="net-pos">+${formatWithUnit(entry.amount)}</strong>
+              `;
+            } else {
+              li.innerHTML = `
+                <div>
+                  <strong>${escapeHtml(entry.names[0])} refilled chips</strong>
+                  <div class="history-time">Bank top-up (Round ${entry.round}) · ${escapeHtml(entry.time)}</div>
+                </div>
+                <strong style="color:var(--ink-muted);">+${formatWithUnit(entry.amount)}</strong>
+              `;
+            }
+            list.appendChild(li);
+          }
+        }
+        historyDialog.showModal();
+      }
+
+      // Open Setup Dialog
+      function openSettingsDialog(focusPlayerId = null) {
+        $('currencySelect').value = state.settings.currency;
+        $('stakesSelect').value = state.settings.stakes;
+        $('startingStackInput').value = state.settings.startingStack / 100;
+        $('anteInput').value = state.settings.ante / 100;
+
+        const container = $('playerEditors');
+        container.innerHTML = '';
+
+        state.players.forEach((p, idx) => {
+          const row = document.createElement('div');
+          row.className = 'player-edit-row';
+          row.dataset.playerId = p.id;
+
+          const avatarBtn = document.createElement('button');
+          avatarBtn.type = 'button';
+          avatarBtn.className = 'avatar-cycle-btn';
+          avatarBtn.dataset.avatar = p.avatar;
+          avatarBtn.textContent = p.avatar;
+          avatarBtn.setAttribute('aria-label', `Change avatar for ${p.name}`);
+          avatarBtn.title = 'Tap to cycle avatar';
+          avatarBtn.addEventListener('click', () => {
+            const cur = AVATARS.indexOf(avatarBtn.dataset.avatar);
+            const next = AVATARS[(cur + 1) % AVATARS.length];
+            avatarBtn.dataset.avatar = next;
+            avatarBtn.textContent = next;
+          });
+
+          const fields = document.createElement('div');
+          fields.className = 'player-edit-fields';
+
+          const colorOpts = COLOR_THEMES.map((c) =>
+            `<option value="${c.id}" ${c.id === p.color ? 'selected' : ''}>${c.label}</option>`
+          ).join('');
+
+          fields.innerHTML = `
+            <div class="player-edit-top">
+              <input type="text" name="name-${idx}" value="${escapeAttr(p.name)}" maxlength="18" aria-label="Player ${idx + 1} name" required>
+            </div>
+            <div class="player-edit-bottom">
+              <select name="color-${idx}" aria-label="Player ${idx + 1} color">${colorOpts}</select>
+              <label style="display:inline-flex;align-items:center;gap:5px;">
+                <input type="checkbox" name="kid-${idx}" ${p.isKid ? 'checked' : ''} style="width:17px;height:17px;accent-color:var(--success);">
+                Kid
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:5px;margin-left:auto;">
+                Stack:
+                <input class="stack-input" type="number" name="stack-${idx}" value="${p.stack / 100}" min="0" max="100000" step="any" aria-label="${escapeAttr(p.name)} current stack">
+              </label>
+            </div>
+          `;
+
+          row.appendChild(avatarBtn);
+          row.appendChild(fields);
+          container.appendChild(row);
+        });
+
+        settingsDialog.showModal();
+        if (focusPlayerId) {
+          const idx = state.players.findIndex((p) => p.id === focusPlayerId);
+          const input = settingsDialog.querySelector(`input[name="name-${idx}"]`);
+          if (input) {
+            input.focus();
+            input.select();
+          }
+        }
+      }
+
+      function saveSettings(e) {
+        e.preventDefault();
+        pushUndo('Update setup & players');
+
+        const newCurrency = $('currencySelect').value;
+        const newStakes = $('stakesSelect').value;
+        const startVal = Math.max(1, Number($('startingStackInput').value) || 100);
+        const anteVal = Math.max(0.25, Number($('anteInput').value) || 5);
+
+        state.settings.currency = newCurrency;
+        state.settings.stakes = newStakes;
+        state.settings.startingStack = Math.round(startVal * 100);
+        state.settings.ante = Math.round(anteVal * 100);
+
+        const rows = settingsDialog.querySelectorAll('.player-edit-row');
+        rows.forEach((row, idx) => {
+          const p = state.players[idx];
+          const avatarBtn = row.querySelector('.avatar-cycle-btn');
+          const nameInput = row.querySelector(`input[name="name-${idx}"]`);
+          const colorSelect = row.querySelector(`select[name="color-${idx}"]`);
+          const kidCheck = row.querySelector(`input[name="kid-${idx}"]`);
+          const stackInput = row.querySelector(`input[name="stack-${idx}"]`);
+
+          p.avatar = avatarBtn.dataset.avatar;
+          p.name = nameInput.value.trim() || `Player ${idx + 1}`;
+          p.color = colorSelect.value;
+          p.isKid = kidCheck.checked;
+
+          const nextStack = Math.max(0, Math.round((Number(stackInput.value) || 0) * 100));
+          if (nextStack !== p.stack) {
+            const delta = nextStack - p.stack;
+            p.stack = nextStack;
+            p.buyIn = Math.max(0, p.buyIn + delta);
+          }
+        });
+
+        saveState();
+        settingsDialog.close();
+        render();
+        showToast('Saved table setup!');
+      }
+
+      function resetGame() {
+        pushUndo('New game reset');
+        const start = state.settings.startingStack;
+        state.round = 1;
+        state.pot = 0;
+        state.history = [];
+        for (const p of state.players) {
+          p.stack = start;
+          p.buyIn = start;
+          p.roundBet = 0;
+          p.folded = false;
+          p.wins = 0;
+        }
+        saveState();
+        resetDialog.close();
+        settingsDialog.close();
+        playTone('ante');
+        render();
+        showToast('Fresh game started!');
+      }
+
+      // Render Visual Chip Stack for Kids
+      function renderChipDots(stackUnits100) {
+        const start = Math.max(100, state.settings.startingStack);
+        const ratio = Math.min(stackUnits100 / start, 2);
+        const dotCount = stackUnits100 <= 0 ? 0 : Math.max(1, Math.min(12, Math.round(ratio * 8)));
+        let html = '';
+        for (let i = 0; i < dotCount; i++) {
+          const isBig = i >= 8;
+          html += `<span class="chip-dot${isBig ? ' big' : ''}"></span>`;
+        }
+        if (dotCount === 0) {
+          html = '<span style="font-size:0.76rem;font-weight:700;color:var(--danger);">Empty stack — tap Refill</span>';
+        }
+        return html;
+      }
+
+      function renderPotVisual() {
+        if (state.pot <= 0) {
+          potVisual.innerHTML = `<span class="pot-empty-dot">${CURRENCY_META[state.settings.currency].icon}</span>`;
+          return;
+        }
+        const ante = Math.max(100, state.settings.ante);
+        const bars = Math.max(1, Math.min(6, Math.ceil(state.pot / (ante * 2))));
+        potVisual.innerHTML = Array.from({ length: bars }, () => '<span class="pot-chip-bar"></span>').join('');
+      }
+
+      // Main Render
+      function render() {
+        const meta = CURRENCY_META[state.settings.currency];
+        const preset = getActivePreset();
+        const highestBet = getHighestBet();
+        const leaderIds = getLeaderIds();
+
+        brandMark.textContent = meta.icon;
+        const kidCount = state.players.filter((p) => p.isKid).length;
+        modeSubtitle.textContent = `4 Players${kidCount > 0 ? ` · ${kidCount} Kid${kidCount > 1 ? 's' : ''}` : ''} · ${preset.label}`;
+
+        btnUndo.disabled = undoStack.length === 0;
+        btnSound.setAttribute('aria-pressed', String(state.settings.sound));
+        soundIcon.innerHTML = state.settings.sound
+          ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
+          : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
+
+        // Pot area
+        roundLabel.textContent = `Round ${state.round}`;
+        if (highestBet > 0) {
+          toMatchPill.textContent = `To match: ${formatWithUnit(highestBet)}`;
+        } else if (state.pot > 0) {
+          toMatchPill.textContent = 'Carryover pot';
+        } else {
+          toMatchPill.textContent = 'Tap chips or Ante All';
+        }
+
+        potValueText.textContent = formatAmount(state.pot);
+        potUnitText.textContent = state.settings.currency === 'dollars'
+          ? ''
+          : (state.pot === 100 ? meta.singular : meta.plural);
+        renderPotVisual();
+
+        anteBtnLabel.textContent = `Ante All (+${formatAmount(state.settings.ante, { compact: true })})`;
+        const canAnte = state.players.some((p) => !p.folded && p.stack > 0);
+        btnAnteAll.disabled = !canAnte;
+        btnAwardPot.disabled = state.pot <= 0;
+
+        // Players grid
+        playersGrid.innerHTML = '';
+        for (const p of state.players) {
+          const theme = getColorTheme(p.color);
+          const isLeader = leaderIds.has(p.id);
+          const needsToMatch = Math.max(0, highestBet - p.roundBet);
+          const isLow = p.stack <= state.settings.ante * 2;
+          const justWon = lastWonIds.has(p.id);
+
+          const card = document.createElement('article');
+          card.className = `player-card${isLeader ? ' is-leader' : ''}${p.folded ? ' is-folded' : ''}${justWon ? ' just-won' : ''}`;
+          card.style.setProperty('--player-color', theme.hex);
+          card.style.setProperty('--player-tint', theme.bg);
+          card.setAttribute('aria-label', `${p.name}, stack ${formatWithUnit(p.stack)}`);
+
+          const tagsHtml = [
+            p.isKid ? '<span class="tag-pill tag-kid"><span aria-hidden="true">★</span> Kid</span>' : '',
+            isLeader ? '<span class="tag-pill tag-leader"><span aria-hidden="true">▲</span> Leader</span>' : '',
+            p.folded ? '<span class="tag-pill tag-folded">Folded</span>' : ''
+          ].filter(Boolean).join('');
+
+          const chipButtonsHtml = preset.chips.map((amt) => {
+            const disabled = p.folded || p.stack <= 0;
+            const label = `+${formatAmount(amt, { compact: true })}`;
+            return `<button type="button" class="chip-btn" data-action="bet" data-player="${p.id}" data-amount="${amt}" ${disabled ? 'disabled' : ''} aria-label="Bet ${formatWithUnit(amt)} for ${escapeAttr(p.name)}">${label}</button>`;
+          }).join('');
+
+          const matchBtnHtml = (!p.folded && needsToMatch > 0 && p.stack > 0)
+            ? `<button type="button" class="mini-btn match-btn" data-action="match" data-player="${p.id}">Match +${formatAmount(Math.min(needsToMatch, p.stack), { compact: true })}</button>`
+            : '';
+
+          const allInBtnHtml = (!p.folded && p.stack > 0)
+            ? `<button type="button" class="mini-btn" data-action="allin" data-player="${p.id}">All-In</button>`
+            : '';
+
+          const refillBtnHtml = `<button type="button" class="mini-btn${isLow ? ' refill-btn' : ''}" data-action="refill" data-player="${p.id}">+ Refill</button>`;
+
+          const foldBtnHtml = `<button type="button" class="mini-btn fold-btn${p.folded ? ' is-active' : ''}" data-action="fold" data-player="${p.id}" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>`;
+
+          card.innerHTML = `
+            <div class="player-head">
+              <button type="button" class="player-identity" data-action="edit" data-player="${p.id}" title="Edit ${escapeAttr(p.name)}">
+                <span class="avatar-chip" aria-hidden="true">${p.avatar}</span>
+                <span class="player-name-wrap">
+                  <span class="player-name-row">
+                    <span class="player-name">${escapeHtml(p.name)}</span>
+                    ${tagsHtml}
+                  </span>
+                  <span class="player-sub">
+                    <span>🏆 ${p.wins} win${p.wins === 1 ? '' : 's'}</span>
+                  </span>
+                </span>
+              </button>
+
+              <div class="stack-block">
+                <div class="stack-value${p.stack === 0 ? ' is-empty' : ''}">${formatAmount(p.stack)}</div>
+                <div class="in-pot-label${p.roundBet === 0 ? ' zero' : ''}">
+                  ${p.roundBet > 0 ? `In pot: ${formatAmount(p.roundBet)}` : 'Not in pot'}
+                </div>
+              </div>
+            </div>
+
+            <div class="chip-meter" aria-hidden="true">
+              <div class="chip-dots">${renderChipDots(p.stack)}</div>
+              <span class="chip-meter-note">${p.stack > 0 ? formatWithUnit(p.stack) : '0'}</span>
+            </div>
+
+            <div class="bet-row">${chipButtonsHtml}</div>
+
+            <div class="card-footer-actions">
+              ${matchBtnHtml}
+              ${allInBtnHtml}
+              ${refillBtnHtml}
+              ${foldBtnHtml}
+            </div>
+          `;
+
+          playersGrid.appendChild(card);
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function escapeAttr(str) {
+        return escapeHtml(str).replace(/'/g, '&#39;');
+      }
+
+      // Event Wiring
+      playersGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('button[data-action]');
+        if (!btn || btn.disabled) return;
+        const action = btn.dataset.action;
+        const playerId = btn.dataset.player;
+        if (action === 'bet') {
+          placeBet(playerId, Number(btn.dataset.amount));
+        } else if (action === 'match') {
+          matchHighestBet(playerId);
+        } else if (action === 'allin') {
+          goAllIn(playerId);
+        } else if (action === 'fold') {
+          toggleFold(playerId);
+        } else if (action === 'refill') {
+          openRefillDialog(playerId);
+        } else if (action === 'edit') {
+          openSettingsDialog(playerId);
+        }
+      });
+
+      btnAnteAll.addEventListener('click', collectAnteAll);
+      btnAwardPot.addEventListener('click', openAwardDialog);
+      btnUndo.addEventListener('click', undoLastAction);
+      $('btnHistory').addEventListener('click', openHistoryDialog);
+      $('btnSettings').addEventListener('click', () => openSettingsDialog());
+      btnSound.addEventListener('click', () => {
+        state.settings.sound = !state.settings.sound;
+        saveState();
+        render();
+        if (state.settings.sound) playTone('chip');
+        showToast(state.settings.sound ? 'Sound effects on' : 'Sound effects muted');
+      });
+
+      $('keepRemainderCheck').addEventListener('change', renderAwardDialog);
+      $('btnConfirmAward').addEventListener('click', confirmAwardPot);
+      $('settingsForm').addEventListener('submit', saveSettings);
+      $('btnReturnPot').addEventListener('click', returnPotToPlayers);
+      $('btnOpenReset').addEventListener('click', () => resetDialog.showModal());
+      $('btnConfirmReset').addEventListener('click', resetGame);
+
+      // Auto-sync sensible defaults when switching stakes preset in setup
+      $('stakesSelect').addEventListener('change', (e) => {
+        const preset = STAKES_PRESETS[e.target.value];
+        if (!preset) return;
+        $('anteInput').value = preset.defaultAnte / 100;
+        $('startingStackInput').value = preset.defaultStart / 100;
+        if (e.target.value === 'quarters') {
+          $('currencySelect').value = 'dollars';
+        }
+      });
+
+      // Declarative close buttons & returnValue reset
+      document.addEventListener('click', (e) => {
+        const closeBtn = e.target.closest('[data-close-dialog]');
+        if (!closeBtn) return;
+        const dlg = $(closeBtn.dataset.closeDialog);
+        if (dlg && dlg.open) dlg.close();
+      });
+
+      const allDialogs = document.querySelectorAll('dialog');
+      for (const dialog of allDialogs) {
+        dialog.addEventListener('close', () => {
+          dialog.returnValue = '';
+        });
+      }
+
+      // Light-dismiss fallback for browsers without native closedby (e.g. iOS Safari)
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const isOutside = (e, dialog) => {
+          const r = dialog.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+          let pressedOutside = false;
+          dialog.addEventListener('pointerdown', (e) => {
+            pressedOutside = isOutside(e, dialog);
+          });
+          dialog.addEventListener('pointerup', (e) => {
+            if (pressedOutside && isOutside(e, dialog)) dialog.close();
+          });
+        }
+      }
+
+      render();
+    })();
+  </script>
+</body>
+</html>
