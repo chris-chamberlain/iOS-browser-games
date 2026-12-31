@@ -14,7 +14,7 @@ A simple, offline-first **5-Card Draw pot & chip tracker** built to sit flat in 
 - **Simple 6-Phase 5-Card Draw Flow** (no swap or turn-order bookkeeping):
   1. **Ante** — One-tap `Collect Ante (+5) →` (or `Skip Ante →`).
   2. **Deal** — Calm reminder to deal 5 secret cards each.
-  3. **Bet 1** — Upright Dealer Dock with quick chip buttons (`+1`, `+5`, `+10`, `+25` or preset stakes), `Call +X` / `Matched`, `All-In`, `Fold`, and `+ Refill`.
+  3. **Bet 1** — Upright Dealer Dock with quick chip buttons (`+1`, `+5`, `+10`, `+25` or preset stakes), `Check →` / `Next →` / `Call +X`, `All-In`, `Fold`, and `+ Refill`.
   4. **Draw** — Simple reminder step while players swap physical cards with the dealer (no app swap tracking).
   5. **Bet 2** — Final betting round with phase bets reset and hand pot totals intact.
   6. **Show** — One-tap `<Player> Wins` or `Split Pot` award flow.

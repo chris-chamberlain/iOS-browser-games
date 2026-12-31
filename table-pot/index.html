@@ -787,7 +787,7 @@
     }
 
     .dock-act-btn:hover:not(:disabled) {
-      background: rgba(250, 246, 236, 0.22);
+      filter: brightness(1.12);
     }
 
     .dock-act-btn:active:not(:disabled) {
@@ -811,6 +811,20 @@
       border-color: rgba(250, 246, 236, 0.2);
       color: var(--ink-light-dim);
       opacity: 0.72;
+    }
+
+    .dock-act-btn.is-check {
+      flex: 1.4 1 0;
+      background: rgba(229, 245, 236, 0.16);
+      border-color: rgba(114, 207, 152, 0.65);
+      color: #d8f8e5;
+    }
+
+    .dock-act-btn.is-next {
+      flex: 1.4 1 0;
+      background: rgba(244, 205, 115, 0.22);
+      border-color: var(--brass-bright);
+      color: var(--brass-bright);
     }
 
     .dock-act-btn.is-split {
@@ -1854,6 +1868,17 @@
             osc.connect(gain).connect(audioCtx.destination);
             osc.start(now);
             osc.stop(now + 0.09);
+          } else if (type === 'check') {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(340, now);
+            osc.frequency.exponentialRampToValueAtTime(220, now + 0.055);
+            gain.gain.setValueAtTime(0.09, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.065);
           } else if (type === 'phase') {
             [520, 680].forEach((freq, i) => {
               const osc = audioCtx.createOscillator();
@@ -2072,6 +2097,20 @@
         render();
         pulsePot();
         showToast(actual < diff ? `${player.name} All-In (${formatWithUnit(actual)})!` : `${player.name} called ${formatWithUnit(actual)}`);
+      }
+
+      function checkSeat(seatIdx) {
+        const player = state.players[seatIdx];
+        if (!player || player.folded || getHighestPhaseBet() !== 0) return;
+        selectedSeat = findNextActiveSeat(seatIdx);
+        playTone('check');
+        render();
+        showToast(`${player.name} checked`);
+      }
+
+      function advanceSeat() {
+        selectedSeat = findNextActiveSeat(selectedSeat);
+        render();
       }
 
       function goAllIn(seatIdx) {
@@ -2585,6 +2624,20 @@
         const toCall = Math.max(0, highestPhaseBet - p.phaseBet);
         const isLow = p.stack <= state.settings.ante * 2;
         const canCall = !p.folded && toCall > 0 && p.stack > 0;
+        const nextPlayer = state.players[findNextActiveSeat(selectedSeat)];
+
+        let leadBtnHtml = '';
+        if (p.folded) {
+          leadBtnHtml = '<button type="button" class="dock-act-btn is-call" disabled>Folded</button>';
+        } else if (canCall) {
+          leadBtnHtml = `<button type="button" class="dock-act-btn is-call" data-dock-action="call">Call +${formatAmount(Math.min(toCall, p.stack), { compact: true })}</button>`;
+        } else if (toCall > 0 && p.stack === 0) {
+          leadBtnHtml = '<button type="button" class="dock-act-btn is-call" disabled>All-In</button>';
+        } else if (highestPhaseBet === 0) {
+          leadBtnHtml = '<button type="button" class="dock-act-btn is-check" data-dock-action="check">Check →</button>';
+        } else {
+          leadBtnHtml = `<button type="button" class="dock-act-btn is-next" data-dock-action="next">Next → ${escapeHtml(nextPlayer.name)}</button>`;
+        }
 
         const chipBtns = preset.chips.map((amt) => {
           const disabled = p.folded || p.stack <= 0;
@@ -2603,9 +2656,7 @@
           </div>
           <div class="dock-chip-row" role="group" aria-label="Add chips for ${escapeAttr(p.name)}">${chipBtns}</div>
           <div class="dock-action-row">
-            <button type="button" class="dock-act-btn is-call" data-dock-action="call" ${canCall ? '' : 'disabled'}>
-              ${canCall ? `Call +${formatAmount(Math.min(toCall, p.stack), { compact: true })}` : 'Matched'}
-            </button>
+            ${leadBtnHtml}
             <button type="button" class="dock-act-btn" data-dock-action="allin" ${p.folded || p.stack <= 0 ? 'disabled' : ''}>All-In</button>
             <button type="button" class="dock-act-btn${p.folded ? ' is-fold-active' : ''}" data-dock-action="fold" aria-pressed="${p.folded}">${p.folded ? '↩ Back In' : 'Fold'}</button>
           </div>
@@ -2734,6 +2785,8 @@
 
         if (action === 'bet') placeBet(selectedSeat, Number(dockBtn.dataset.amount));
         else if (action === 'call') callBet(selectedSeat);
+        else if (action === 'check') checkSeat(selectedSeat);
+        else if (action === 'next') advanceSeat();
         else if (action === 'allin') goAllIn(selectedSeat);
         else if (action === 'fold') toggleFold(selectedSeat);
         else if (action === 'skip-ante') goToPhase(1);
