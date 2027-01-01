@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>Table Pot</title>
-  <meta name="description" content="Pot and chip tracker for four players on one phone.">
+  <meta name="description" content="Pot and chip tracker for two to six players on one phone.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icon-180.png">
   <link rel="apple-touch-icon" href="icon-180.png">
@@ -59,18 +59,18 @@
       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
     }
 
-    .top { display: flex; align-items: center; gap: 12px; padding: 12px; }
+    .top { display: flex; align-items: flex-start; gap: 12px; padding: 12px 12px 8px; }
     .pot { flex: 1; min-width: 0; }
+    .top button, .actions button { background: var(--grey); }
+    .actions { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 8px; padding: 0 12px 12px; }
+    .actions button { padding: 0 4px; }
+    .actions .pay { background: #fff; color: var(--black); }
+    .actions button:disabled { background: #2a2a2a; color: #9a9a9a; }
     .pot-amount { font-size: clamp(3rem, 18vw, 6rem); font-weight: 800; line-height: 1; letter-spacing: -0.03em; }
     .pot-amount.long { font-size: clamp(2.2rem, 11vw, 5rem); }
     .status { margin: 4px 0 0; min-height: 1.25em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    .top-actions { display: grid; gap: 8px; width: 132px; }
-    .ante { background: var(--grey); }
-    .pay { background: #fff; color: var(--black); }
-    .top-actions button:disabled, .bottom button:disabled { background: transparent; color: #8a8a8a; }
-
-    .seats { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 4px; }
+    .seats { --columns: 2; flex: 1; display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 4px; }
 
     .seat {
       display: flex;
@@ -82,7 +82,6 @@
     }
     .seat-head { display: flex; align-items: center; gap: 6px; }
     .seat-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 1.15rem; font-weight: 800; }
-    .avatar { font-size: 1.35rem; }
     .fold { min-height: 44px; margin-right: -10px; padding: 0 10px; background: none; font-size: .95rem; text-decoration: underline; text-underline-offset: 3px; }
 
     .seat-money { flex: 1; display: flex; flex-direction: column; justify-content: center; padding: 2px 0 6px; }
@@ -99,38 +98,44 @@
     .seat.folded { background: var(--grey); color: #fff; }
     .seat.folded .chips { visibility: hidden; }
 
-    .bottom { display: grid; grid-template-columns: 1fr 1fr; }
-    .bottom button { min-height: 52px; background: transparent; border-radius: 0; }
+    /* Two or three players stack in full-width rows; an odd fifth fills its row. */
+    @media (orientation: portrait), (min-height: 601px) {
+      .seats[data-count="2"], .seats[data-count="3"] { --columns: 1; }
+      .seats[data-count="5"] .seat:last-child { grid-column: 1 / -1; }
+      .seats:is([data-count="2"], [data-count="3"]) .chips,
+      .seats[data-count="5"] .seat:last-child .chips { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+    @media (orientation: landscape) and (max-height: 600px) {
+      .seats { --columns: var(--count); }
+      .seats .seat { padding-inline: 6px; }
+      .seats .chip { font-size: .9rem; }
+      .seats .in-pot.long { font-size: 1.7rem; }
+    }
 
     @media (max-width: 350px) {
       .chip, .left { font-size: 1rem; }
-      .table .pot-amount.long { font-size: 2.1rem; }
-    }
-    @media (max-height: 660px) {
-      .top { padding: 8px 12px; }
-      .top-actions { gap: 6px; }
-      .top-actions button { min-height: 40px; }
-      .pot-amount, .pot-amount.long { font-size: 2.8rem; }
-      .seat { padding: 4px 10px 8px; }
-      .fold { min-height: 36px; }
-      .seat-money { padding: 0 0 4px; }
-      .in-pot, .in-pot.long { font-size: 2rem; }
-      .chip { min-height: 38px; }
-      .bottom button { min-height: 44px; }
-    }
-    @media (orientation: landscape) and (max-height: 600px) {
-      .seats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-      .top { padding: 6px 12px; }
-      .pot-amount, .pot-amount.long { font-size: 2.6rem; }
-      .top-actions { grid-template-columns: 1fr 1fr; width: 270px; }
-      .in-pot, .in-pot.long { font-size: 2rem; }
-      .bottom button { min-height: 44px; }
     }
     @media (min-width: 700px) and (min-height: 700px) {
       .seat { padding: 16px 20px 20px; }
       .seat-name, .chip, .left { font-size: 1.6rem; }
-      .top-actions { width: 220px; }
     }
+
+    .compact .top { padding: 8px 12px 4px; }
+    .compact .actions { padding-bottom: 8px; }
+    .compact .actions button { min-height: 40px; }
+    .compact :is(.pot-amount, .pot-amount.long) { font-size: 2.4rem; }
+    .compact .status { margin: 0; }
+    .compact .seat { padding: 4px 10px 8px; }
+    .compact .fold { min-height: 36px; }
+    .compact .seat-money { padding: 0 0 4px; }
+    .compact .in-pot { font-size: 2rem; }
+    .compact .in-pot.long { font-size: 1.7rem; }
+    .compact .chip { min-height: 38px; }
+
+    .tight .pot-amount { font-size: 2rem; }
+    .tight .seat-money { flex-flow: row wrap; align-items: baseline; align-content: center; gap: 0 6px; }
+    .tight .money-foot { flex: 1; margin: 0; }
+    .tight .seat { padding-bottom: 6px; }
 
     /* Dialogs */
     dialog {
@@ -145,11 +150,14 @@
     dialog[open] { display: flex; flex-direction: column; }
     dialog::backdrop { background: rgb(0 0 0 / .75); }
     dialog header { display: flex; align-items: center; justify-content: space-between; padding: 8px 4px 0 16px; }
-    dialog h1 { margin: 0; font-size: 1.35rem; font-weight: 800; }
+    dialog h1 { margin: 0; outline: none; font-size: 1.35rem; font-weight: 800; }
     dialog h2 { margin: 20px 0 8px; font-size: 1.05rem; font-weight: 800; }
     dialog header button { background: none; }
     .body { padding: 8px 16px 16px; overflow-y: auto; overscroll-behavior: contain; }
     .body > p { margin: 0 0 12px; }
+
+    dialog form { display: flex; flex-direction: column; min-height: 0; }
+    .footer { padding: 12px 16px; border-top: 1px solid var(--line); }
 
     .solid { background: var(--black); color: #fff; }
     .solid:disabled { background: #e6e6e6; color: #6b6b6b; }
@@ -189,9 +197,9 @@
     input:not([type=checkbox]), select { width: 100%; min-width: 0; min-height: 44px; padding: 0 10px; border: 1px solid #767676; border-radius: 6px; background: #fff; font-size: 16px; }
     .check { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 1rem; }
     .check input { width: 22px; height: 22px; accent-color: var(--black); }
-    .player-edit { display: grid; grid-template-columns: 48px 1fr 1fr; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
-    .player-edit button { grid-row: span 2; padding: 0; background: #e6e6e6; font-size: 1.6rem; }
-    .player-edit input[type=text] { grid-column: span 2; }
+    .player-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+    .player-edit label { display: flex; align-items: center; gap: 8px; }
+    .add { margin-bottom: 20px; }
     .button-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 16px 0 8px; }
   </style>
 </head>
@@ -202,20 +210,18 @@
         <div class="pot-amount" id="pot"></div>
         <p class="status" id="status" role="status"></p>
       </div>
-      <div class="top-actions">
-        <button type="button" class="ante" id="ante"></button>
-        <button type="button" class="pay" id="pay">Pay winner</button>
-      </div>
-    </div>
-    <div class="seats" id="seats"></div>
-    <div class="bottom">
-      <button type="button" id="undo">Undo</button>
       <button type="button" data-open="menuDialog">Menu</button>
     </div>
+    <div class="actions">
+      <button type="button" id="undo">Undo</button>
+      <button type="button" id="ante"></button>
+      <button type="button" class="pay" id="pay">Pay winner</button>
+    </div>
+    <div class="seats" id="seats"></div>
   </main>
 
   <dialog id="menuDialog" aria-labelledby="menuTitle">
-    <header><h1 id="menuTitle">Menu</h1><button type="button" data-close>Close</button></header>
+    <header><h1 tabindex="-1" autofocus id="menuTitle">Menu</h1><button type="button" data-close>Close</button></header>
     <div class="body menu-list">
       <button type="button" data-open="handsDialog">Hand rankings</button>
       <button type="button" data-open="scoresDialog">Scores</button>
@@ -225,7 +231,7 @@
   </dialog>
 
   <dialog id="payDialog" aria-labelledby="payTitle">
-    <header><h1 id="payTitle">Who won?</h1><button type="button" data-close>Close</button></header>
+    <header><h1 tabindex="-1" autofocus id="payTitle">Who won?</h1><button type="button" data-close>Close</button></header>
     <div class="body">
       <p>Pick more than one to split.</p>
       <div class="winners" id="winners"></div>
@@ -235,12 +241,12 @@
   </dialog>
 
   <dialog id="handsDialog" aria-labelledby="handsTitle">
-    <header><h1 id="handsTitle">Hand rankings</h1><button type="button" data-close>Close</button></header>
+    <header><h1 tabindex="-1" autofocus id="handsTitle">Hand rankings</h1><button type="button" data-close>Close</button></header>
     <div class="body" id="handsList"></div>
   </dialog>
 
   <dialog id="scoresDialog" aria-labelledby="scoresTitle">
-    <header><h1 id="scoresTitle">Scores</h1><button type="button" data-close>Close</button></header>
+    <header><h1 tabindex="-1" autofocus id="scoresTitle">Scores</h1><button type="button" data-close>Close</button></header>
     <div class="body">
       <table>
         <thead><tr><th>Player</th><th>Wins</th><th>Stack</th><th>Net</th></tr></thead>
@@ -252,14 +258,16 @@
   </dialog>
 
   <dialog id="refillDialog" aria-labelledby="refillTitle">
-    <header><h1 id="refillTitle">Refill</h1><button type="button" data-close>Close</button></header>
+    <header><h1 tabindex="-1" autofocus id="refillTitle">Refill</h1><button type="button" data-close>Close</button></header>
     <div class="body" id="refillList"></div>
   </dialog>
 
   <dialog id="setupDialog" aria-labelledby="setupTitle">
-    <header><h1 id="setupTitle">Setup</h1><button type="button" data-close>Cancel</button></header>
-    <form class="body" id="setupForm">
+    <header><h1 tabindex="-1" autofocus id="setupTitle">Setup</h1><button type="button" data-close>Cancel</button></header>
+    <form id="setupForm">
+      <div class="body">
       <div id="playerEditors"></div>
+      <button type="button" class="plain wide add" id="addPlayer">Add player</button>
       <div class="fields">
         <label>Show amounts as
           <select id="currency"><option value="chips">Chips</option><option value="dollars">Dollars</option></select>
@@ -276,16 +284,17 @@
         <label>Starting stack <input id="startInput" type="number" inputmode="decimal" min="1" max="10000" step="any" required></label>
       </div>
       <label class="check"><input type="checkbox" id="sound"> Sound</label>
-      <button type="submit" class="solid wide">Save</button>
       <div class="button-row">
         <button type="button" class="plain" id="returnBets">Return bets</button>
         <button type="button" class="plain" data-open="resetDialog">New game</button>
       </div>
+      </div>
+      <div class="footer"><button type="submit" class="solid wide">Save</button></div>
     </form>
   </dialog>
 
   <dialog id="resetDialog" aria-labelledby="resetTitle">
-    <header><h1 id="resetTitle">Start a new game?</h1></header>
+    <header><h1 tabindex="-1" autofocus id="resetTitle">Start a new game?</h1></header>
     <div class="body">
       <p>This empties the pot, clears the scores and gives everyone a fresh starting stack.</p>
       <div class="button-row">
@@ -302,10 +311,12 @@
     // All amounts are stored in hundredths.
     const STORAGE_KEY = 'tablePotState_v3';
     const OLD_STORAGE_KEY = 'tablePotState_v2';
+    const UNDO_KEY = 'tablePotUndo_v3';
     const MAX_UNDO = 50;
     const MAX_HISTORY = 60;
 
-    const AVATARS = ['👑', '🦉', '🦖', '🦊', '🐼', '🚀', '🦁', '🦄', '🐙', '🐱', '🐉', '🐻', '🐸', '⭐'];
+    const MIN_PLAYERS = 2;
+    const MAX_PLAYERS = 6;
 
     const COLORS = {
       crimson: { label: 'Red',    bg: '#c62f28', ink: '#fff' },
@@ -339,79 +350,95 @@
     const $ = (id) => document.getElementById(id);
     const seatsEl = $('seats');
 
+    function newPlayer(name, color, stack) {
+      return { name, color, stack, buyIn: stack, handBet: 0, folded: false, wins: 0 };
+    }
+
     function defaultState() {
-      const player = (name, avatar, color) =>
-        ({ name, avatar, color, stack: 10000, buyIn: 10000, handBet: 0, folded: false, wins: 0 });
       return {
         settings: { currency: 'chips', stakes: 'classic', startingStack: 10000, ante: 500, sound: true },
         round: 1,
         anted: false,
         pot: 0,
         players: [
-          player('Player 1', '🦖', 'cobalt'),
-          player('Player 2', '🦊', 'crimson'),
-          player('Player 3', '👑', 'amber'),
-          player('Player 4', '🦉', 'emerald')
+          newPlayer('Player 1', 'cobalt', 10000),
+          newPlayer('Player 2', 'crimson', 10000),
+          newPlayer('Player 3', 'amber', 10000),
+          newPlayer('Player 4', 'emerald', 10000)
         ],
         history: []
       };
     }
 
     function loadState() {
-      const def = defaultState();
       try {
         let saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
         if (!saved) {
           saved = JSON.parse(localStorage.getItem(OLD_STORAGE_KEY));
-          if (!saved) return def;
+          if (!saved) return defaultState();
           // v2 stored seats clockwise; keep the order they had on screen.
           const [a, b, c, d] = saved.players;
           saved.players = [a, b, d, c];
           saved.anted = saved.phaseIndex > 0;
         }
-        if (saved.players.length !== 4 || !saved.players.every(Boolean)) return def;
-
-        const amount = (v) => Math.max(0, Math.round(Number(v) || 0));
-        const s = saved.settings || {};
-        const state = {
-          settings: {
-            currency: s.currency === 'dollars' ? 'dollars' : 'chips',
-            stakes: Object.hasOwn(STAKES, s.stakes) ? s.stakes : 'classic',
-            startingStack: amount(s.startingStack) || def.settings.startingStack,
-            ante: amount(s.ante) || def.settings.ante,
-            sound: s.sound !== false
-          },
-          round: Math.max(1, amount(saved.round)),
-          anted: Boolean(saved.anted),
-          pot: amount(saved.pot),
-          players: saved.players.map((p, i) => ({
-            name: String(p.name || '').trim() || def.players[i].name,
-            avatar: AVATARS.includes(p.avatar) ? p.avatar : def.players[i].avatar,
-            color: Object.hasOwn(COLORS, p.color) ? p.color : def.players[i].color,
-            stack: amount(p.stack),
-            buyIn: amount(p.buyIn),
-            handBet: amount(p.handBet),
-            folded: Boolean(p.folded),
-            wins: amount(p.wins)
-          })),
-          history: Array.isArray(saved.history) ? saved.history.slice(0, MAX_HISTORY) : []
-        };
-
-        // Every player gets their own color.
-        const used = new Set();
-        const repeats = state.players.filter((p) => used.has(p.color) || !used.add(p.color));
-        for (const p of repeats) {
-          p.color = ['amber', ...Object.keys(COLORS)].find((c) => !used.has(c));
-          used.add(p.color);
-        }
-        return state;
+        return cleanState(saved);
       } catch {
-        return def;
+        return defaultState();
       }
     }
 
+    function loadUndo() {
+      try {
+        return JSON.parse(localStorage.getItem(UNDO_KEY))
+          .map(({ label, snapshot }) => ({ label: String(label), snapshot: cleanState(snapshot) }));
+      } catch {
+        return [];
+      }
+    }
+
+    // Checks a saved game field by field. Throws if it can't be used.
+    function cleanState(saved) {
+      const def = defaultState();
+      const count = saved.players.length;
+      if (count < MIN_PLAYERS || count > MAX_PLAYERS) throw new Error('Unexpected player count');
+
+      const amount = (v) => Math.max(0, Math.round(Number(v) || 0));
+      const s = saved.settings || {};
+      const state = {
+        settings: {
+          currency: s.currency === 'dollars' ? 'dollars' : 'chips',
+          stakes: Object.hasOwn(STAKES, s.stakes) ? s.stakes : 'classic',
+          startingStack: amount(s.startingStack) || def.settings.startingStack,
+          ante: amount(s.ante) || def.settings.ante,
+          sound: s.sound !== false
+        },
+        round: Math.max(1, amount(saved.round)),
+        anted: Boolean(saved.anted),
+        pot: amount(saved.pot),
+        players: saved.players.map((p, i) => ({
+          name: String(p.name || '').trim() || `Player ${i + 1}`,
+          color: Object.hasOwn(COLORS, p.color) ? p.color : Object.keys(COLORS)[i],
+          stack: amount(p.stack),
+          buyIn: amount(p.buyIn),
+          handBet: amount(p.handBet),
+          folded: Boolean(p.folded),
+          wins: amount(p.wins)
+        })),
+        history: Array.isArray(saved.history) ? saved.history.slice(0, MAX_HISTORY) : []
+      };
+
+      // Every player gets their own color.
+      const used = new Set();
+      const repeats = state.players.filter((p) => used.has(p.color) || !used.add(p.color));
+      for (const p of repeats) {
+        p.color = ['amber', ...Object.keys(COLORS)].find((c) => !used.has(c));
+        used.add(p.color);
+      }
+      return state;
+    }
+
     let state = loadState();
-    const undoStack = [];
+    const undoStack = loadUndo();
     const winners = new Set();
     let statusTimer = null;
 
@@ -426,6 +453,7 @@
     function commit(message, sound) {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(UNDO_KEY, JSON.stringify(undoStack));
       } catch { /* Storage can be unavailable in private mode. */ }
       play(sound);
       render();
@@ -597,10 +625,10 @@
     }
 
     // Table
-    seatsEl.innerHTML = state.players.map((_, i) => `
+    function buildSeats() {
+      seatsEl.innerHTML = state.players.map((_, i) => `
       <section class="seat" data-seat="${i}">
         <div class="seat-head">
-          <span class="avatar" aria-hidden="true"></span>
           <span class="seat-name"></span>
           <button type="button" class="fold"></button>
         </div>
@@ -610,6 +638,19 @@
         </div>
         <div class="chips">${[0, 1, 2, 3].map((c) => `<button type="button" class="chip" data-chip="${c}"></button>`).join('')}</div>
       </section>`).join('');
+      seatsEl.dataset.count = state.players.length;
+      seatsEl.style.setProperty('--count', state.players.length);
+    }
+
+    // Use the roomiest layout that fits without scrolling.
+    function fitScreen() {
+      const table = document.querySelector('.table');
+      for (const layout of ['', 'compact', 'compact tight']) {
+        document.body.className = layout;
+        // The table is at least one screen tall and only grows past that when content overflows.
+        if (table.offsetHeight <= parseFloat(getComputedStyle(table).minHeight) + 1) break;
+      }
+    }
 
     function setAmount(el, text) {
       el.textContent = text;
@@ -617,6 +658,7 @@
     }
 
     function render() {
+      if (seatsEl.children.length !== state.players.length) buildSeats();
       setAmount($('pot'), money(state.pot));
       $('pot').setAttribute('aria-label', `Pot ${money(state.pot)}`);
       $('ante').textContent = `Ante ${money(state.settings.ante, { short: true })}`;
@@ -630,7 +672,6 @@
         paint(seat, p);
         seat.classList.toggle('folded', p.folded);
         seat.setAttribute('aria-label', p.name);
-        find('.avatar').textContent = p.avatar;
         find('.seat-name').textContent = p.name;
         find('.fold').textContent = p.folded ? 'Undo fold' : 'Fold';
         setAmount(find('.in-pot'), money(p.handBet));
@@ -642,6 +683,7 @@
           chip.disabled = amount > p.stack;
         });
       });
+      fitScreen();
     }
 
     function paint(el, p) {
@@ -728,26 +770,54 @@
         $('anteInput').value = settings.ante / 100;
         $('startInput').value = settings.startingStack / 100;
         $('sound').checked = settings.sound;
-        $('playerEditors').replaceChildren(...state.players.map((p, i) => {
-          const avatar = make('button', { type: 'button', textContent: p.avatar });
-          avatar.setAttribute('aria-label', `Change player ${i + 1} picture`);
-          avatar.onclick = () => { avatar.textContent = AVATARS[(AVATARS.indexOf(avatar.textContent) + 1) % AVATARS.length]; };
-          const name = make('input', { type: 'text', value: p.name, maxLength: 18, required: true, ariaLabel: `Player ${i + 1} name` });
-          const color = make('select', { ariaLabel: `Player ${i + 1} color` },
-            ...Object.entries(COLORS).map(([id, c]) => make('option', { value: id, textContent: c.label })));
-          color.value = color.dataset.was = p.color;
-          color.onchange = () => {
-            // Picking a color someone else has trades with them.
-            for (const other of $('playerEditors').querySelectorAll('select')) {
-              if (other !== color && other.value === color.value) other.value = other.dataset.was = color.dataset.was;
-            }
-            color.dataset.was = color.value;
-          };
-          const stack = make('input', { type: 'number', inputMode: 'decimal', value: p.stack / 100, min: 0, max: 100000, step: 'any', required: true, ariaLabel: `Player ${i + 1} stack` });
-          return make('div', { className: 'player-edit' }, avatar, name, color, stack);
-        }));
+        $('playerEditors').replaceChildren(...state.players.map(playerRow));
+        updateRows();
       }
     };
+
+    const rows = () => [...$('playerEditors').children];
+
+    // Rows for existing players keep a link to them, so removals and additions can't mix players up.
+    function playerRow(p) {
+      const name = make('input', { type: 'text', value: p.name, maxLength: 18, required: true, ariaLabel: 'Name' });
+      const color = make('select', { ariaLabel: 'Color' },
+        ...Object.entries(COLORS).map(([id, c]) => make('option', { value: id, textContent: c.label })));
+      const stack = make('input', { type: 'number', inputMode: 'decimal', value: p.stack / 100, min: 0, max: 100000, step: 'any', required: true });
+      const remove = make('button', { type: 'button', className: 'plain', textContent: 'Remove' });
+      const row = make('div', { className: 'player-edit' }, name, remove, color, make('label', {}, 'Stack', stack));
+      Object.assign(row, { player: p, name, color, stack, removeButton: remove });
+
+      let was = color.value = p.color;
+      row.setColor = (id) => { was = color.value = id; };
+      color.onchange = () => {
+        // Picking a color someone else has trades with them.
+        rows().find((other) => other !== row && other.color.value === color.value)?.setColor(was);
+        was = color.value;
+      };
+      remove.onclick = () => {
+        row.remove();
+        updateRows();
+      };
+      return row;
+    }
+
+    function updateRows() {
+      const count = rows().length;
+      for (const row of rows()) row.removeButton.disabled = count <= MIN_PLAYERS;
+      $('addPlayer').hidden = count >= MAX_PLAYERS;
+    }
+
+    function addPlayer() {
+      const names = rows().map((row) => row.name.value.trim());
+      const colors = rows().map((row) => row.color.value);
+      let n = 1;
+      while (names.includes(`Player ${n}`)) n += 1;
+      const color = Object.keys(COLORS).find((c) => !colors.includes(c));
+      const row = playerRow(newPlayer(`Player ${n}`, color, Math.round(Number($('startInput').value) * 100)));
+      $('playerEditors').append(row);
+      updateRows();
+      row.scrollIntoView({ block: 'nearest' });
+    }
 
     function saveSetup(e) {
       e.preventDefault();
@@ -760,14 +830,13 @@
           startingStack: Math.round(Number($('startInput').value) * 100),
           sound: $('sound').checked
         });
-        [...$('playerEditors').children].forEach((row, i) => {
-          const p = state.players[i];
-          const stack = Math.round(Number(row.querySelector('input[type=number]').value) * 100);
-          p.avatar = row.querySelector('button').textContent;
-          p.name = row.querySelector('input[type=text]').value.trim() || `Player ${i + 1}`;
-          p.color = row.querySelector('select').value;
-          p.buyIn = Math.max(0, p.buyIn + stack - p.stack);
-          p.stack = stack;
+        state.players = rows().map(({ player: p, name, color, stack }, i) => {
+          const amount = Math.round(Number(stack.value) * 100);
+          p.name = name.value.trim() || `Player ${i + 1}`;
+          p.color = color.value;
+          p.buyIn = Math.max(0, p.buyIn + amount - p.stack);
+          p.stack = amount;
+          return p;
         });
       });
     }
@@ -796,12 +865,14 @@
       else if (e.target.id === 'menuDialog') e.target.close();
     });
 
+    window.addEventListener('resize', fitScreen);
     $('ante').onclick = collectAnte;
     $('pay').onclick = () => open('payDialog');
     $('undo').onclick = undo;
     $('payConfirm').onclick = payWinners;
     $('returnBets').onclick = returnBets;
     $('resetConfirm').onclick = newGame;
+    $('addPlayer').onclick = addPlayer;
     $('setupForm').onsubmit = saveSetup;
     $('stakes').onchange = () => {
       const preset = STAKES[$('stakes').value];

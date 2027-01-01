@@ -1,7 +1,7 @@
 {
   "name": "Table Pot",
   "short_name": "Table Pot",
-  "description": "Pot and chip tracker for four players on one phone",
+  "description": "Pot and chip tracker for two to six players on one phone",
   "start_url": ".",
   "display": "standalone",
   "orientation": "any",
